@@ -174,6 +174,7 @@ All flags are parsed by `EngineConfig.fromArgs(String[])` and consumed by `Deskt
 | Flag | Description |
 | :--- | :--- |
 | `--headless` | Verify all 41 canonical runtime assets (36 `TextureId` PNGs, 3 TTF fonts, `DejaVu-LICENSE.txt`, `assets/README.md`) without opening a window and exit `0`. |
+| `--mode <infinite\|tilemap>` | Select world runtime mode (`infinite` default chunk-streamed world, or `tilemap` bounded `128x128` arena). Canonical form is `--mode <value>`; `--mode=<value>` is also accepted. |
 | `--autoplay` | Enable automated targeting/casting and automatic Level-Up card selection during test/demo runs. |
 | `--seed <long>` | Set a deterministic world/spawner/upgrade RNG seed (displayed on the Title and Pause screens). |
 | `--scenario <name>` | Launch a named deterministic verification scenario (`m5-boss`, `m5-elements`, etc.; legacy `--test-*` flags also map to `--scenario`). |

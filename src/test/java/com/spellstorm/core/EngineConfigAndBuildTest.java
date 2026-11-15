@@ -126,4 +126,31 @@ public class EngineConfigAndBuildTest {
         assertTrue(config.isHeadless());
         assertFalse(config.isAutoplay());
     }
+
+    @Test
+    @DisplayName("2.6 EngineConfig supports canonical --mode <value> and --mode=<value> forms")
+    void testEngineConfigModeForms() {
+        EngineConfig spaceTilemap = EngineConfig.fromArgs(new String[]{"--mode", "tilemap"});
+        assertTrue(spaceTilemap.isTileMapMode());
+        assertFalse(spaceTilemap.isInfiniteMode());
+
+        EngineConfig spaceInfinite = EngineConfig.fromArgs(new String[]{"--mode", "infinite"});
+        assertFalse(spaceInfinite.isTileMapMode());
+        assertTrue(spaceInfinite.isInfiniteMode());
+
+        EngineConfig eqTilemap = EngineConfig.fromArgs(new String[]{"--mode=tilemap"});
+        assertTrue(eqTilemap.isTileMapMode());
+        assertFalse(eqTilemap.isInfiniteMode());
+
+        EngineConfig eqUpperTilemap = EngineConfig.fromArgs(new String[]{"--mode=TILEMAP"});
+        assertTrue(eqUpperTilemap.isTileMapMode());
+
+        EngineConfig eqInfinite = EngineConfig.fromArgs(new String[]{"--mode=infinite"});
+        assertFalse(eqInfinite.isTileMapMode());
+        assertTrue(eqInfinite.isInfiniteMode());
+
+        EngineConfig eqEmpty = EngineConfig.fromArgs(new String[]{"--mode="});
+        assertFalse(eqEmpty.isTileMapMode());
+        assertTrue(eqEmpty.isInfiniteMode());
+    }
 }

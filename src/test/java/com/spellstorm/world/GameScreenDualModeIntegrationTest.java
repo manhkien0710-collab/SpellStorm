@@ -20,7 +20,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -59,6 +61,157 @@ public class GameScreenDualModeIntegrationTest {
         assertNull(infiniteSession.getArenaBounds(), "InfiniteWorld mode must have null arenaBounds");
         assertFalse(infiniteSession.getCamera().isClampingEnabled(), "Camera clamping must be disabled in InfiniteWorld mode");
         assertNotNull(infiniteSession.getOriginManager(), "Infinite session must have non-null FloatingOriginManager");
+    }
+
+    @Test
+    @DisplayName("SS-020: Repeated multi-quadrant restarts resync local->tile mapping, traversability, chunks & camera before next update()")
+    public void testRepeatedFourQuadrantRestartResynchronizesLocalMappingAndVisibleChunksImmediately() {
+        GameSession session = GameSession.createInfiniteSession(SpellRegistry.createDefaultRegistry(), 42L, false);
+        session.startMatch();
+
+        FloatingOriginManager originMgr = session.getOriginManager();
+        WorldGrid worldGrid = session.getWorldGrid();
+        ChunkManager chunkMgr = session.getInfiniteWorld().getChunkManager();
+        GameCamera camera = session.getCamera();
+
+        assertEquals(0L, originMgr.getOriginShiftX());
+        assertEquals(0L, originMgr.getOriginShiftY());
+        assertEquals(0L, chunkMgr.getOriginShiftX());
+        assertEquals(0L, chunkMgr.getOriginShiftY());
+
+        int baselineOriginTx = worldGrid.worldToTileX(0.0f);
+        int baselineOriginTy = worldGrid.worldToTileY(0.0f);
+        Chunk baselineCenterChunk = chunkMgr.getChunkAtWorldPos(0.0f, 0.0f);
+        assertEquals(0, baselineCenterChunk.getChunkX());
+        assertEquals(0, baselineCenterChunk.getChunkY());
+
+        Set<Long> baselineVisibleKeys = extractChunkKeys(chunkMgr.getVisibleChunks(camera));
+        Set<Long> baselineOrthoVisibleKeys = extractChunkKeys(chunkMgr.getVisibleChunks(camera.getOrthographicCamera()));
+        assertFalse(baselineVisibleKeys.isEmpty(), "Baseline camera must have visible chunks");
+
+        // Locate deterministic seed-42 traversable land and non-traversable WATER reference coordinates around local origin
+        float landLocalX = Float.NaN;
+        float landLocalY = Float.NaN;
+        float waterLocalX = Float.NaN;
+        float waterLocalY = Float.NaN;
+        TileType baselineLandTile = null;
+
+        outer:
+        for (int radius = 0; radius <= 128; radius++) {
+            for (int ty = -radius; ty <= radius; ty++) {
+                for (int tx = -radius; tx <= radius; tx++) {
+                    if (Math.max(Math.abs(tx), Math.abs(ty)) != radius) {
+                        continue;
+                    }
+                    float wx = worldGrid.tileToWorldX(tx);
+                    float wy = worldGrid.tileToWorldY(ty);
+                    TileType tile = worldGrid.getTile(tx, ty);
+                    if (Float.isNaN(landLocalX) && !tile.isSolid() && tile != TileType.WATER
+                            && worldGrid.isTraversable(wx, wy, 12.0f)) {
+                        landLocalX = wx;
+                        landLocalY = wy;
+                        baselineLandTile = tile;
+                    }
+                    if (Float.isNaN(waterLocalX) && tile == TileType.WATER
+                            && !worldGrid.isTraversable(wx, wy, 12.0f)) {
+                        waterLocalX = wx;
+                        waterLocalY = wy;
+                    }
+                    if (!Float.isNaN(landLocalX) && !Float.isNaN(waterLocalX)) {
+                        break outer;
+                    }
+                }
+            }
+        }
+        assertFalse(Float.isNaN(landLocalX), "Seed 42 must expose traversable land near origin");
+        assertFalse(Float.isNaN(waterLocalX), "Seed 42 must expose non-traversable WATER near origin");
+
+        int landBaselineTx = worldGrid.worldToTileX(landLocalX);
+        int landBaselineTy = worldGrid.worldToTileY(landLocalY);
+        int waterBaselineTx = worldGrid.worldToTileX(waterLocalX);
+        int waterBaselineTy = worldGrid.worldToTileY(waterLocalY);
+
+        // Explore and rebase across all 4 quadrants (+,+), (-,+), (-,-), (+,-) in 4 consecutive restart cycles
+        float[][] quadrantTargets = {
+                {3584.0f, 2560.0f},
+                {-3584.0f, 2560.0f},
+                {-3584.0f, -2560.0f},
+                {3584.0f, -2560.0f}
+        };
+
+        for (int cycle = 0; cycle < quadrantTargets.length; cycle++) {
+            float targetX = quadrantTargets[cycle][0];
+            float targetY = quadrantTargets[cycle][1];
+
+            camera.setZoom(1.4f);
+            session.getPlayer().setPosition(new Vector2D(targetX, targetY));
+            camera.snapTo(targetX, targetY);
+            session.update(0.016f);
+
+            // Confirm origin shifted cleanly into the expected quadrant before restarting
+            assertEquals(Long.signum((long) targetX), Long.signum(originMgr.getOriginShiftX()),
+                    "Cycle " + cycle + " must shift originX into target quadrant");
+            assertEquals(Long.signum((long) targetY), Long.signum(originMgr.getOriginShiftY()),
+                    "Cycle " + cycle + " must shift originY into target quadrant");
+            assertEquals(originMgr.getOriginShiftX(), chunkMgr.getOriginShiftX());
+            assertEquals(originMgr.getOriginShiftY(), chunkMgr.getOriginShiftY());
+
+            assertNotEquals(baselineOriginTx, worldGrid.worldToTileX(0.0f),
+                    "Local->tile X must diverge while origin is shifted");
+            assertNotEquals(baselineOriginTy, worldGrid.worldToTileY(0.0f),
+                    "Local->tile Y must diverge while origin is shifted");
+            Chunk shiftedChunk = chunkMgr.getChunkAtWorldPos(0.0f, 0.0f);
+            assertTrue(shiftedChunk.getChunkX() != 0 && shiftedChunk.getChunkY() != 0,
+                    "Chunk enclosing local (0,0) must reflect shifted chunk while rebased");
+            assertNotEquals(baselineVisibleKeys, extractChunkKeys(chunkMgr.getVisibleChunks(camera)),
+                    "Visible chunks must differ while rebased away from (0,0)");
+
+            // Restart match WITHOUT calling session.update() afterward
+            session.restartMatch();
+
+            assertEquals(0L, originMgr.getOriginShiftX(), "Cycle " + cycle + ": originShiftX must reset immediately");
+            assertEquals(0L, originMgr.getOriginShiftY(), "Cycle " + cycle + ": originShiftY must reset immediately");
+            assertEquals(0L, chunkMgr.getOriginShiftX(), "Cycle " + cycle + ": ChunkManager originShiftX must reset immediately");
+            assertEquals(0L, chunkMgr.getOriginShiftY(), "Cycle " + cycle + ": ChunkManager originShiftY must reset immediately");
+
+            assertEquals(0.0f, session.getPlayer().getPosition().x, 1e-4f);
+            assertEquals(0.0f, session.getPlayer().getPosition().y, 1e-4f);
+            assertEquals(0.0f, camera.getCenterX(), 1e-4f);
+            assertEquals(0.0f, camera.getCenterY(), 1e-4f);
+            assertEquals(GameCamera.DEFAULT_ZOOM, camera.getZoom(), 1e-4f);
+
+            // Verify local->tile mapping, traversability, enclosing chunk, and camera visible chunks immediately post-restart
+            assertEquals(baselineOriginTx, worldGrid.worldToTileX(0.0f));
+            assertEquals(baselineOriginTy, worldGrid.worldToTileY(0.0f));
+            assertEquals(landBaselineTx, worldGrid.worldToTileX(landLocalX));
+            assertEquals(landBaselineTy, worldGrid.worldToTileY(landLocalY));
+            assertEquals(baselineLandTile, worldGrid.getTile(landBaselineTx, landBaselineTy));
+            assertTrue(worldGrid.isTraversable(landLocalX, landLocalY, 12.0f),
+                    "Cycle " + cycle + ": seed-42 land landmark must remain traversable immediately after restart");
+
+            assertEquals(waterBaselineTx, worldGrid.worldToTileX(waterLocalX));
+            assertEquals(waterBaselineTy, worldGrid.worldToTileY(waterLocalY));
+            assertEquals(TileType.WATER, worldGrid.getTile(waterBaselineTx, waterBaselineTy));
+            assertFalse(worldGrid.isTraversable(waterLocalX, waterLocalY, 12.0f),
+                    "Cycle " + cycle + ": seed-42 WATER landmark must remain non-traversable immediately after restart");
+
+            Chunk resetOriginChunk = chunkMgr.getChunkAtWorldPos(0.0f, 0.0f);
+            assertEquals(0, resetOriginChunk.getChunkX(), "Cycle " + cycle + ": getChunkAtWorldPos(0,0) X must reset before update()");
+            assertEquals(0, resetOriginChunk.getChunkY(), "Cycle " + cycle + ": getChunkAtWorldPos(0,0) Y must reset before update()");
+
+            assertEquals(baselineVisibleKeys, extractChunkKeys(chunkMgr.getVisibleChunks(camera)),
+                    "Cycle " + cycle + ": visible GameCamera chunks must match initial baseline before next update()");
+            assertEquals(baselineOrthoVisibleKeys, extractChunkKeys(chunkMgr.getVisibleChunks(camera.getOrthographicCamera())),
+                    "Cycle " + cycle + ": visible OrthographicCamera chunks must match initial baseline before next update()");
+        }
+    }
+
+    private static Set<Long> extractChunkKeys(List<Chunk> chunks) {
+        Set<Long> keys = new HashSet<>(chunks.size());
+        for (Chunk chunk : chunks) {
+            keys.add(chunk.getChunkKey());
+        }
+        return keys;
     }
 
     @Test
@@ -187,5 +340,37 @@ public class GameScreenDualModeIntegrationTest {
         });
 
         screen.hide();
+    }
+
+    @Test
+    @DisplayName("GameSession.restartMatch resynchronizes FloatingOriginManager and ChunkManager origin after rebasing")
+    public void testRestartMatchResynchronizesOriginManagerAndChunkManager() {
+        GameSession session = GameSession.createInfiniteSession(SpellRegistry.createDefaultRegistry(), 42L, false);
+        session.startMatch();
+        FloatingOriginManager originMgr = session.getOriginManager();
+        ChunkManager chunkMgr = session.getInfiniteWorld().getChunkManager();
+
+        com.spellstorm.world.TileType initialOriginTile = session.getWorldGrid().getTile(0, 0);
+
+        // Move player far across chunk boundaries and trigger multiple origin shifts
+        session.getPlayer().setPosition(new Vector2D(3500.0f, -2500.0f));
+        session.update(0.016f);
+
+        assertTrue(originMgr.getOriginShiftX() != 0L || originMgr.getOriginShiftY() != 0L,
+                "Origin shift should trigger when player moves far from local origin");
+        assertEquals(originMgr.getOriginShiftX(), chunkMgr.getOriginShiftX());
+        assertEquals(originMgr.getOriginShiftY(), chunkMgr.getOriginShiftY());
+
+        // Restart match must return both FloatingOriginManager and ChunkManager back to origin (0, 0)
+        session.restartMatch();
+
+        assertEquals(0L, originMgr.getOriginShiftX());
+        assertEquals(0L, originMgr.getOriginShiftY());
+        assertEquals(0L, chunkMgr.getOriginShiftX());
+        assertEquals(0L, chunkMgr.getOriginShiftY());
+        assertEquals(0.0f, session.getPlayer().getPosition().x, 1e-4f);
+        assertEquals(0.0f, session.getPlayer().getPosition().y, 1e-4f);
+        assertEquals(initialOriginTile, session.getWorldGrid().getTile(0, 0),
+                "WorldGrid coordinate (0, 0) must resolve identically after restartMatch");
     }
 }

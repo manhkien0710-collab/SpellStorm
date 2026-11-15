@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -124,7 +125,7 @@ public class InfiniteWorldPerformanceBenchmarkTest {
         int loadedCount = chunkManager.getLoadedChunkCount();
         long totalRebases = originManager.getTotalRebaseCount();
 
-        System.out.printf("[BENCHMARK] Frames: %d, Avg: %.3f ms (%.1f FPS), P95: %.3f ms, P99: %.3f ms, Heap: %.2f MB, Cache: %d, Rebases: %d, Visited Chunks: %d\n",
+        System.out.printf("[BENCHMARK] Steps: %d, Avg: %.3f ms (%.1f sim-steps/s, Headless Mock GL20), P95: %.3f ms, P99: %.3f ms, Heap: %.2f MB, Cache: %d, Rebases: %d, Visited Chunks: %d\n",
                 BENCHMARK_FRAMES, avgMs, 1000.0 / avgMs, p95Ms, p99Ms, heapMB, loadedCount, totalRebases, visitedChunks.size());
 
         // Write documentation report
@@ -214,28 +215,41 @@ public class InfiniteWorldPerformanceBenchmarkTest {
                                                double heapMB, int loadedChunks, int visitedChunks,
                                                long totalRebases) throws IOException {
         File file = new File("docs/BENCHMARK_RESULTS.md");
+        // Collect git provenance and source/test SHA-256 fingerprint BEFORE creating/writing
+        // the benchmark report, explicitly excluding docs/BENCHMARK_RESULTS.md to avoid
+        // self-referential report hashes.
+        BenchmarkProvenance.Snapshot provenance = BenchmarkProvenance.collect(
+                Paths.get(".").toAbsolutePath().normalize(),
+                file.toPath().toAbsolutePath().normalize()
+        );
+
         if (file.getParentFile() != null) {
             file.getParentFile().mkdirs();
         }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("# Milestone 4 Performance & Memory Benchmark Report\n\n");
-        sb.append("**Milestone**: Phase C Playable Prototype & Gate 2 Delivery  \n");
-        sb.append("**Timestamp**: 2026-11-14T23:50:00Z  \n");
-        sb.append("**Branch**: `feature/infinite-world`  \n");
-        sb.append("**Resolution**: 1280x720 (LibGDX FitViewport @ 60 FPS target)  \n");
-        sb.append("**Test Class**: `com.spellstorm.benchmark.InfiniteWorldPerformanceBenchmarkTest`  \n\n");
+        String timestamp = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                .toString();
 
-        sb.append("## 1. Executive Summary\n\n");
-        sb.append("| Metric | Target Budget | Measured Value | Headroom / Margin | Gate 2 Status |\n");
+        StringBuilder sb = new StringBuilder();
+        sb.append(BenchmarkProvenance.formatMarkdownHeader(
+                provenance,
+                timestamp,
+                InfiniteWorldPerformanceBenchmarkTest.class.getName()
+        ));
+        sb.append("**Scope & Limitation**: Pure CPU simulation + JVM heap benchmark under LibGDX `HeadlessApplication` + Mock `GL20`. ");
+        sb.append("Does **NOT** measure OpenGL GPU renderer FPS, VRAM, audio hardware, window VSync, or human input loop (`Chưa xác nhận` outside live LWJGL3 runtime).  \n\n");
+
+        sb.append("## 1. Executive Summary (Headless CPU Simulation & Heap)\n\n");
+        sb.append("| Metric | Target Budget | Measured Value | Headroom / Margin | Benchmark Check |\n");
         sb.append("|---|---|---|---|---|\n");
-        sb.append(String.format(Locale.ROOT, "| **Average Frame Time** | < 16.67 ms (60 FPS) | **%.3f ms** (%.1f FPS) | **+%.1f%%** | **PASS** |\n",
+        sb.append(String.format(Locale.ROOT, "| **Average CPU Sim Step** | < 16.67 ms (60 Hz budget) | **%.3f ms** (%.1f sim-steps/s CPU) | **+%.1f%%** | **PASS** |\n",
                 avgMs, 1000.0 / avgMs, ((16.67 - avgMs) / 16.67) * 100.0));
         sb.append(String.format(Locale.ROOT, "| **95th Percentile (P95)** | < 14.00 ms | **%.3f ms** | **+%.1f%%** | **PASS** |\n",
                 p95Ms, ((14.0 - p95Ms) / 14.0) * 100.0));
         sb.append(String.format(Locale.ROOT, "| **99th Percentile (P99)** | < 16.60 ms | **%.3f ms** | **+%.1f%%** | **PASS** |\n",
                 p99Ms, ((16.6 - p99Ms) / 16.6) * 100.0));
-        sb.append(String.format(Locale.ROOT, "| **Resident Heap Memory** | < 60.0 MB | **%.2f MB** | **+%.1f MB** | **PASS** |\n",
+        sb.append(String.format(Locale.ROOT, "| **Resident JVM Heap** | < 60.0 MB | **%.2f MB** | **+%.1f MB** | **PASS** |\n",
                 heapMB, 60.0 - heapMB));
         sb.append(String.format(Locale.ROOT, "| **Active Chunk Cache Size** | <= 64 chunks | **%d chunks** | Within capacity | **PASS** |\n",
                 loadedChunks));
@@ -244,28 +258,30 @@ public class InfiniteWorldPerformanceBenchmarkTest {
         sb.append(String.format(Locale.ROOT, "| **Floating Origin Rebases** | >= 5 shifts | **%d shifts** | Zero-glitch shifts | **PASS** |\n\n",
                 totalRebases));
 
-        sb.append("## 2. Latency Distribution Percentiles (1,800 Frames / 30.0 Seconds)\n\n");
-        sb.append("| Percentile | Frame Duration (ms) | Equivalent FPS |\n");
+        sb.append("## 2. Simulation Step Latency Percentiles (1,800 Steps / 30.0 Simulated Seconds)\n\n");
+        sb.append("| Percentile | CPU Step Duration (ms) | Headless CPU Throughput (steps/s) |\n");
         sb.append("|---|---|---|\n");
-        sb.append(String.format(Locale.ROOT, "| Minimum (Best) | %.3f ms | %.1f FPS |\n", minMs, 1000.0 / minMs));
-        sb.append(String.format(Locale.ROOT, "| P50 (Median) | %.3f ms | %.1f FPS |\n", p50Ms, 1000.0 / p50Ms));
-        sb.append(String.format(Locale.ROOT, "| P90 | %.3f ms | %.1f FPS |\n", p90Ms, 1000.0 / p90Ms));
-        sb.append(String.format(Locale.ROOT, "| P95 (Upper SLA) | %.3f ms | %.1f FPS |\n", p95Ms, 1000.0 / p95Ms));
-        sb.append(String.format(Locale.ROOT, "| P99 (Tail Latency) | %.3f ms | %.1f FPS |\n", p99Ms, 1000.0 / p99Ms));
-        sb.append(String.format(Locale.ROOT, "| Maximum (Worst) | %.3f ms | %.1f FPS |\n\n", maxMs, 1000.0 / maxMs));
+        sb.append(String.format(Locale.ROOT, "| Minimum (Best) | %.3f ms | %.1f steps/s |\n", minMs, 1000.0 / minMs));
+        sb.append(String.format(Locale.ROOT, "| P50 (Median) | %.3f ms | %.1f steps/s |\n", p50Ms, 1000.0 / p50Ms));
+        sb.append(String.format(Locale.ROOT, "| P90 | %.3f ms | %.1f steps/s |\n", p90Ms, 1000.0 / p90Ms));
+        sb.append(String.format(Locale.ROOT, "| P95 (Upper SLA) | %.3f ms | %.1f steps/s |\n", p95Ms, 1000.0 / p95Ms));
+        sb.append(String.format(Locale.ROOT, "| P99 (Tail Latency) | %.3f ms | %.1f steps/s |\n", p99Ms, 1000.0 / p99Ms));
+        sb.append(String.format(Locale.ROOT, "| Maximum (Worst) | %.3f ms | %.1f steps/s |\n\n", maxMs, 1000.0 / maxMs));
 
         sb.append("## 3. Workload Configuration\n\n");
-        sb.append("- **Resolution & Viewport**: 1280x720, GameCamera zoom 1.35x\n");
-        sb.append("- **Simulation Duration**: 1,800 continuous frames (30.0 seconds simulated time at dt = 16.667 ms)\n");
+        sb.append("- **Simulated Camera & Zoom**: 1280x720 virtual viewport, GameCamera zoom 1.35x\n");
+        sb.append("- **Simulation Duration**: 1,800 continuous steps (30.0 seconds simulated time at dt = 16.667 ms)\n");
         sb.append("- **Entities & Spawning**: 1 Player, 25 active combat enemies (Melee & Ranged) with AI navigation and crowd separation\n");
         sb.append("- **Combat Load**: Continuous spell casting, projectile simulation and collision culling\n");
         sb.append("- **Spatial Partitioning**: Two-tier chunk-local obstacle spatial grids, camera frustum queries, and Y-depth sorting\n");
         sb.append("- **Floating-Origin Shifts**: Centralized 1024px chunk-span rebase shifts dispatched across all simulation components\n\n");
 
-        sb.append("## 4. System Environment\n\n");
+        sb.append("## 4. System Environment & Measurement Boundary\n\n");
         sb.append(String.format(Locale.ROOT, "- **OS**: %s (%s)\n", System.getProperty("os.name"), System.getProperty("os.arch")));
         sb.append(String.format(Locale.ROOT, "- **JVM**: Java %s (%s)\n", System.getProperty("java.version"), System.getProperty("java.vendor")));
-        sb.append("- **Framework**: LibGDX 1.13.1 (Headless Mock GL20 Context)\n\n");
+        sb.append("- **Framework**: LibGDX 1.13.1 (HeadlessApplication + Mock GL20 Context)\n");
+        sb.append("- **Measured Here**: CPU simulation step duration, JVM resident heap after GC settle, chunk cache bounds, and origin rebases.\n");
+        sb.append("- **Not Measured Here (`Chưa xác nhận`)**: OpenGL GPU FPS, SpriteBatch/ShapeRenderer draw overhead, VRAM usage, window resize flicker, and real desktop VSync pacing.\n\n");
 
         sb.append("## 5. Verification Command\n\n");
         sb.append("```bash\n");
@@ -273,5 +289,27 @@ public class InfiniteWorldPerformanceBenchmarkTest {
         sb.append("```\n");
 
         Files.writeString(file.toPath(), sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    private String resolveGitOutput(String... args) {
+        try {
+            String[] cmd = new String[args.length + 1];
+            cmd[0] = "git";
+            System.arraycopy(args, 0, cmd, 1, args.length);
+            Process process = new ProcessBuilder(cmd)
+                    .redirectErrorStream(true)
+                    .start();
+            if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return "unknown";
+            }
+            if (process.exitValue() != 0) {
+                return "unknown";
+            }
+            String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            return out.isEmpty() ? "unknown" : out;
+        } catch (Exception e) {
+            return "unknown";
+        }
     }
 }

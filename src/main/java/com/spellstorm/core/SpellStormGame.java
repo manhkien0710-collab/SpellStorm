@@ -30,6 +30,9 @@ import com.spellstorm.world.TileMap;
 import com.spellstorm.world.TileType;
 import com.spellstorm.world.WorldGrid;
 
+import java.util.Locale;
+import java.util.function.LongSupplier;
+
 /**
  * Main application coordinator extending LibGDX Game.
  * Manages global shared rendering contexts, Phase 2 session creation, CLI scenario
@@ -37,13 +40,25 @@ import com.spellstorm.world.WorldGrid;
  */
 public class SpellStormGame extends Game {
 
+    private static final long STALL_THRESHOLD_NANOS = 100_000_000L;
+
     private final EngineConfig config;
+    private final LongSupplier nanoTimeSource;
     private SpriteBatch batch;
     private ShapeRenderer shapeRenderer;
     private TextureManager textureManager;
     private FontManager fontManager;
     private GameSession session;
     private float matchElapsedTime = 0f;
+    private long renderedFrames = 0L;
+    private long telemetryWindowStartNanos = -1L;
+    private long lastActiveSampleNanos = -1L;
+    private long pausedTotalNanos = 0L;
+    private long pausedAtNanos = -1L;
+    private long maxWallFrameNanos = 0L;
+    private long stallOver100msCount = 0L;
+    private boolean paused = false;
+    private RuntimeTelemetrySnapshot lastTelemetrySnapshot = null;
     private boolean initialized = false;
     private boolean screenshotCaptured = false;
 
@@ -56,7 +71,12 @@ public class SpellStormGame extends Game {
     }
 
     public SpellStormGame(EngineConfig config) {
+        this(config, System::nanoTime);
+    }
+
+    public SpellStormGame(EngineConfig config, LongSupplier nanoTimeSource) {
         this.config = config != null ? config : new EngineConfig();
+        this.nanoTimeSource = nanoTimeSource != null ? nanoTimeSource : System::nanoTime;
     }
 
     @Override
@@ -96,14 +116,19 @@ public class SpellStormGame extends Game {
             setScreen(gameScreen);
         }
 
-        this.matchElapsedTime = 0f;
+        resetTelemetryState();
         this.initialized = true;
+
+        GameSession.WorldMode resolvedMode = session != null
+                ? session.getWorldMode()
+                : (config.isTileMapMode() ? GameSession.WorldMode.TILE_MAP : GameSession.WorldMode.INFINITE_WORLD);
 
         System.out.println("[SpellStormGame] Application created with config: "
                 + config.getWindowWidth() + "x" + config.getWindowHeight()
                 + ", Title: " + config.getWindowTitle()
                 + ", Headless: " + config.isHeadless()
-                + ", Seed: " + (session != null ? session.getSeed() : config.getSeed())
+                + ", Mode: " + resolvedMode
+                + ", Seed: " + (session != null ? Long.valueOf(session.getSeed()) : config.getSeed())
                 + ", Debug: " + config.isDebugMode()
                 + ", Scenarios: " + config.getScenarios());
     }
@@ -541,8 +566,14 @@ public class SpellStormGame extends Game {
 
     @Override
     public void render() {
+        if (paused) {
+            return;
+        }
+
+        // Simulation loop preserves the max 100ms delta clamp for physics stability;
+        // FPS / elapsed telemetry uses the independent monotonic wall-clock below.
         float rawDelta = Gdx.graphics != null ? Gdx.graphics.getDeltaTime() : (1f / 60f);
-        float dt = Math.min(rawDelta, 0.1f);
+        float dt = Math.min(Math.max(rawDelta, 0.0f), 0.1f);
         this.matchElapsedTime += dt;
 
         // Auto-quit timer check for automated testing / headless runs
@@ -556,6 +587,20 @@ public class SpellStormGame extends Game {
 
         if (getScreen() != null) {
             super.render();
+            if (Gdx.graphics != null) {
+                this.renderedFrames++;
+                if (!paused && telemetryWindowStartNanos >= 0L) {
+                    long nowNanos = nanoTimeSource.getAsLong();
+                    long stepWallNanos = Math.max(0L, nowNanos - lastActiveSampleNanos);
+                    lastActiveSampleNanos = nowNanos;
+                    if (stepWallNanos > maxWallFrameNanos) {
+                        maxWallFrameNanos = stepWallNanos;
+                    }
+                    if (stepWallNanos > STALL_THRESHOLD_NANOS) {
+                        stallOver100msCount++;
+                    }
+                }
+            }
 
             float screenshotTargetTime = config.getScreenshotAtSeconds() >= 0.0f
                     ? config.getScreenshotAtSeconds()
@@ -592,16 +637,40 @@ public class SpellStormGame extends Game {
 
     @Override
     public void pause() {
+        if (!paused) {
+            paused = true;
+            if (telemetryWindowStartNanos >= 0L) {
+                pausedAtNanos = nanoTimeSource.getAsLong();
+            }
+        }
         super.pause();
     }
 
     @Override
     public void resume() {
         super.resume();
+        if (paused) {
+            long nowNanos = nanoTimeSource.getAsLong();
+            if (telemetryWindowStartNanos >= 0L && pausedAtNanos >= 0L) {
+                pausedTotalNanos += Math.max(0L, nowNanos - pausedAtNanos);
+            }
+            pausedAtNanos = -1L;
+            paused = false;
+            if (telemetryWindowStartNanos >= 0L) {
+                lastActiveSampleNanos = nowNanos;
+            }
+        }
     }
 
     @Override
     public void dispose() {
+        if (telemetryWindowStartNanos >= 0L) {
+            long disposeNanos = nanoTimeSource.getAsLong();
+            this.lastTelemetrySnapshot = buildTelemetrySnapshot(disposeNanos);
+        } else {
+            this.lastTelemetrySnapshot = buildTelemetrySnapshot(-1L);
+        }
+
         super.dispose();
 
         if (getScreen() != null) {
@@ -625,8 +694,157 @@ public class SpellStormGame extends Game {
             shapeRenderer = null;
         }
 
+        if (telemetryWindowStartNanos >= 0L && lastTelemetrySnapshot != null) {
+            System.out.println(lastTelemetrySnapshot.formatSummaryLine());
+        }
+
+        this.paused = false;
+        this.pausedAtNanos = -1L;
         this.initialized = false;
         System.out.println("[SpellStormGame] Application disposed cleanly.");
+    }
+
+    private void resetTelemetryState() {
+        long nowNanos = nanoTimeSource.getAsLong();
+        this.matchElapsedTime = 0f;
+        this.renderedFrames = 0L;
+        this.telemetryWindowStartNanos = nowNanos;
+        this.lastActiveSampleNanos = nowNanos;
+        this.pausedTotalNanos = 0L;
+        this.pausedAtNanos = -1L;
+        this.maxWallFrameNanos = 0L;
+        this.stallOver100msCount = 0L;
+        this.paused = false;
+        this.lastTelemetrySnapshot = null;
+    }
+
+    private RuntimeTelemetrySnapshot buildTelemetrySnapshot(long windowEndNanos) {
+        GameSession.WorldMode resolvedMode = session != null
+                ? session.getWorldMode()
+                : (config.isTileMapMode() ? GameSession.WorldMode.TILE_MAP : GameSession.WorldMode.INFINITE_WORLD);
+        int reportedFps = Gdx.graphics != null ? Gdx.graphics.getFramesPerSecond() : -1;
+
+        if (telemetryWindowStartNanos < 0L || windowEndNanos < telemetryWindowStartNanos) {
+            return new RuntimeTelemetrySnapshot(
+                    resolvedMode, renderedFrames, matchElapsedTime,
+                    0.0, 0.0, 0.0, 0.0,
+                    renderedFrames == 0L, true, false,
+                    0.0, stallOver100msCount, reportedFps
+            );
+        }
+
+        long rawWindowNanos = Math.max(0L, windowEndNanos - telemetryWindowStartNanos);
+        long trailingPausedNanos = (paused && pausedAtNanos >= 0L)
+                ? Math.max(0L, windowEndNanos - pausedAtNanos)
+                : 0L;
+        long totalPausedNanos = Math.min(rawWindowNanos, pausedTotalNanos + trailingPausedNanos);
+        long activeNanos = Math.max(0L, rawWindowNanos - totalPausedNanos);
+
+        double activeWallSeconds = activeNanos / 1_000_000_000.0;
+        double totalWindowSeconds = rawWindowNanos / 1_000_000_000.0;
+        double pausedExcludedSeconds = totalPausedNanos / 1_000_000_000.0;
+        boolean emptyWindow = renderedFrames == 0L;
+        boolean zeroDuration = activeNanos <= 0L;
+        boolean validRate = !emptyWindow && !zeroDuration;
+        double avgWallFps = validRate ? (renderedFrames / activeWallSeconds) : 0.0;
+        double maxWallStepMs = maxWallFrameNanos / 1_000_000.0;
+
+        return new RuntimeTelemetrySnapshot(
+                resolvedMode,
+                renderedFrames,
+                matchElapsedTime,
+                activeWallSeconds,
+                totalWindowSeconds,
+                pausedExcludedSeconds,
+                avgWallFps,
+                emptyWindow,
+                zeroDuration,
+                validRate,
+                maxWallStepMs,
+                stallOver100msCount,
+                reportedFps
+        );
+    }
+
+    public RuntimeTelemetrySnapshot getRuntimeTelemetrySnapshot() {
+        if (!initialized && lastTelemetrySnapshot != null) {
+            return lastTelemetrySnapshot;
+        }
+        return buildTelemetrySnapshot(nanoTimeSource.getAsLong());
+    }
+
+    /**
+     * Monotonic wall-clock telemetry snapshot for a SpellStormGame lifecycle window
+     * spanning create() completion through dispose() (or inspection time), excluding
+     * explicit pause()/minimize intervals.
+     */
+    public static final class RuntimeTelemetrySnapshot {
+        private final GameSession.WorldMode mode;
+        private final long renderedFrames;
+        private final double simElapsedSeconds;
+        private final double activeWallSeconds;
+        private final double totalWallWindowSeconds;
+        private final double pausedExcludedSeconds;
+        private final double avgWallFps;
+        private final boolean emptyWindow;
+        private final boolean zeroDurationWindow;
+        private final boolean validFpsRate;
+        private final double maxWallStepMs;
+        private final long stallsOver100ms;
+        private final int lastGdxFps;
+
+        public RuntimeTelemetrySnapshot(GameSession.WorldMode mode,
+                                        long renderedFrames,
+                                        double simElapsedSeconds,
+                                        double activeWallSeconds,
+                                        double totalWallWindowSeconds,
+                                        double pausedExcludedSeconds,
+                                        double avgWallFps,
+                                        boolean emptyWindow,
+                                        boolean zeroDurationWindow,
+                                        boolean validFpsRate,
+                                        double maxWallStepMs,
+                                        long stallsOver100ms,
+                                        int lastGdxFps) {
+            this.mode = mode;
+            this.renderedFrames = renderedFrames;
+            this.simElapsedSeconds = simElapsedSeconds;
+            this.activeWallSeconds = activeWallSeconds;
+            this.totalWallWindowSeconds = totalWallWindowSeconds;
+            this.pausedExcludedSeconds = pausedExcludedSeconds;
+            this.avgWallFps = avgWallFps;
+            this.emptyWindow = emptyWindow;
+            this.zeroDurationWindow = zeroDurationWindow;
+            this.validFpsRate = validFpsRate;
+            this.maxWallStepMs = maxWallStepMs;
+            this.stallsOver100ms = stallsOver100ms;
+            this.lastGdxFps = lastGdxFps;
+        }
+
+        public GameSession.WorldMode getMode() { return mode; }
+        public long getRenderedFrames() { return renderedFrames; }
+        public double getSimElapsedSeconds() { return simElapsedSeconds; }
+        public double getActiveWallSeconds() { return activeWallSeconds; }
+        public double getTotalWallWindowSeconds() { return totalWallWindowSeconds; }
+        public double getPausedExcludedSeconds() { return pausedExcludedSeconds; }
+        public double getAvgWallFps() { return avgWallFps; }
+        public boolean isEmptyWindow() { return emptyWindow; }
+        public boolean isZeroDurationWindow() { return zeroDurationWindow; }
+        public boolean hasValidFpsRate() { return validFpsRate; }
+        public double getMaxWallStepMs() { return maxWallStepMs; }
+        public long getStallsOver100ms() { return stallsOver100ms; }
+        public int getLastGdxFps() { return lastGdxFps; }
+
+        public String formatSummaryLine() {
+            String fpsText = validFpsRate ? String.format(Locale.ROOT, "%.2f", avgWallFps) : "N/A";
+            String statusNote = emptyWindow
+                    ? " (empty-window)"
+                    : (zeroDurationWindow ? " (zero-duration)" : "");
+            return String.format(Locale.ROOT,
+                    "[SpellStormGame] Runtime summary: Mode=%s, Frames=%d, SimElapsed=%.2fs, WallActive=%.2fs, PausedExcluded=%.2fs, AvgWallFPS=%s, MaxWallStepMs=%.1f, StallsOver100ms=%d, LastGdxFPS=%d%s",
+                    mode, renderedFrames, simElapsedSeconds, activeWallSeconds, pausedExcludedSeconds,
+                    fpsText, maxWallStepMs, stallsOver100ms, lastGdxFps, statusNote);
+        }
     }
 
     public EngineConfig getConfig() { return config; }
@@ -636,5 +854,7 @@ public class SpellStormGame extends Game {
     public FontManager getFontManager() { return fontManager; }
     public GameSession getSession() { return session; }
     public float getMatchElapsedTime() { return matchElapsedTime; }
+    public long getRenderedFrames() { return renderedFrames; }
+    public boolean isPaused() { return paused; }
     public boolean isInitialized() { return initialized; }
 }

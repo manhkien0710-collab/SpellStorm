@@ -195,6 +195,8 @@ public class FloatingOriginManager {
     public long getLastDeltaY() { return lastDeltaY; }
 
     public void reset() {
+        long undoDeltaX = -this.originShiftX;
+        long undoDeltaY = -this.originShiftY;
         this.originShiftX = 0L;
         this.originShiftY = 0L;
         this.originChunkX = 0;
@@ -202,5 +204,12 @@ public class FloatingOriginManager {
         this.totalRebaseCount = 0L;
         this.lastDeltaX = 0L;
         this.lastDeltaY = 0L;
+        if (undoDeltaX != 0L || undoDeltaY != 0L) {
+            for (FloatingOriginAware listener : listeners) {
+                if (listener != null) {
+                    listener.onOriginShift(undoDeltaX, undoDeltaY);
+                }
+            }
+        }
     }
 }

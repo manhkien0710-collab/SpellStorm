@@ -147,6 +147,14 @@ public class EngineConfig {
                         } catch (NumberFormatException ignored) {}
                     }
                 }
+                default -> {
+                    if (arg.startsWith("--mode=")) {
+                        String val = arg.substring("--mode=".length()).trim();
+                        if (!val.isEmpty()) {
+                            builder.mode(val);
+                        }
+                    }
+                }
             }
         }
         return builder.build();
