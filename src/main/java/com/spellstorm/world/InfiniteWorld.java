@@ -9,6 +9,7 @@ import com.spellstorm.math.CollisionUtils;
 import com.spellstorm.math.Vector2D;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -30,14 +31,34 @@ import java.util.Objects;
 public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
 
     public static final float MAX_OBSTACLE_RADIUS = 16.0f;
+    /**
+     * Maximum spatial reach from an obstacle's visual anchor to any point on its collision circle
+     * (covering {@code |collisionOffsetY| + collisionRadius}, e.g., {@code RUINS}: 10 + 14 = 24 px)
+     * plus a seam safety buffer so cross-chunk queries never miss offset colliders.
+     */
+    public static final float MAX_OBSTACLE_QUERY_REACH_PX = 32.0f;
+    private static final int FLOOR_DECAL_CACHE_SLOTS = 64; // Power of 2, strictly bounded zero-boxing table
 
     private final ChunkManager chunkManager;
     private final FloatingOriginManager originManager;
     private final Autotiler autotiler;
+    private final TerrainGenerator terrainGenerator;
 
     // Zero-allocation rendering cache for visible obstacles in world-local coordinates
     private final List<Obstacle> cachedVisibleObstacles = new ArrayList<>(256);
     private final List<Obstacle> unmodifiableVisibleObstacles = Collections.unmodifiableList(cachedVisibleObstacles);
+
+    // Bounded fixed-slot primitive-key cache + zero-allocation pool for visible landmark floor decals
+    private final long[] cachedFloorChunkKeys = new long[FLOOR_DECAL_CACHE_SLOTS];
+    private final boolean[] cachedFloorChunkValid = new boolean[FLOOR_DECAL_CACHE_SLOTS];
+    @SuppressWarnings("unchecked")
+    private final List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal>[] cachedFloorChunkDecals =
+            new List[FLOOR_DECAL_CACHE_SLOTS];
+    private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> floorDecalPool = new ArrayList<>(16);
+    private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> cachedVisibleFloorDecals = new ArrayList<>(16);
+    private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> unmodifiableVisibleFloorDecals =
+            Collections.unmodifiableList(cachedVisibleFloorDecals);
+    private final Rectangle floorDecalCullScratch = new Rectangle();
 
     public InfiniteWorld(ChunkManager chunkManager) {
         this(chunkManager, null);
@@ -51,6 +72,7 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         this.chunkManager = Objects.requireNonNull(chunkManager, "ChunkManager cannot be null");
         this.originManager = originManager;
         this.autotiler = autotiler;
+        this.terrainGenerator = deriveTerrainGenerator(chunkManager);
         if (originManager != null) {
             originManager.registerListener(this);
             originManager.registerListener(chunkManager);
@@ -60,6 +82,13 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     private static Autotiler deriveAutotiler(ChunkManager chunkManager) {
         if (chunkManager instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null) {
             return new Autotiler(cmi.getTerrainGenerator());
+        }
+        return null;
+    }
+
+    private static TerrainGenerator deriveTerrainGenerator(ChunkManager chunkManager) {
+        if (chunkManager instanceof ChunkManagerImpl cmi) {
+            return cmi.getTerrainGenerator();
         }
         return null;
     }
@@ -175,10 +204,10 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         long originX = chunkManager.getOriginShiftX();
         long originY = chunkManager.getOriginShiftY();
 
-        long obsGMinX = (long) Math.floor(worldX - r - MAX_OBSTACLE_RADIUS) + originX;
-        long obsGMaxX = (long) Math.floor(worldX + r + MAX_OBSTACLE_RADIUS) + originX;
-        long obsGMinY = (long) Math.floor(worldY - r - MAX_OBSTACLE_RADIUS) + originY;
-        long obsGMaxY = (long) Math.floor(worldY + r + MAX_OBSTACLE_RADIUS) + originY;
+        long obsGMinX = (long) Math.floor(worldX - r - MAX_OBSTACLE_QUERY_REACH_PX) + originX;
+        long obsGMaxX = (long) Math.floor(worldX + r + MAX_OBSTACLE_QUERY_REACH_PX) + originX;
+        long obsGMinY = (long) Math.floor(worldY - r - MAX_OBSTACLE_QUERY_REACH_PX) + originY;
+        long obsGMaxY = (long) Math.floor(worldY + r + MAX_OBSTACLE_QUERY_REACH_PX) + originY;
 
         int minCx = (int) Math.floorDiv(obsGMinX, (long) Chunk.CHUNK_SIZE_PX);
         int maxCx = (int) Math.floorDiv(obsGMaxX, (long) Chunk.CHUNK_SIZE_PX);
@@ -209,11 +238,11 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     }
 
     private boolean collidesWithChunkObstacles(float worldX, float worldY, float radius, long originX, long originY) {
-        // Expanded by MAX_OBSTACLE_RADIUS to evaluate obstacles crossing chunk seams
-        long obsGMinX = (long) Math.floor(worldX - radius - MAX_OBSTACLE_RADIUS) + originX;
-        long obsGMaxX = (long) Math.floor(worldX + radius + MAX_OBSTACLE_RADIUS) + originX;
-        long obsGMinY = (long) Math.floor(worldY - radius - MAX_OBSTACLE_RADIUS) + originY;
-        long obsGMaxY = (long) Math.floor(worldY + radius + MAX_OBSTACLE_RADIUS) + originY;
+        // Expanded by MAX_OBSTACLE_QUERY_REACH_PX to evaluate offset/large obstacles crossing chunk seams
+        long obsGMinX = (long) Math.floor(worldX - radius - MAX_OBSTACLE_QUERY_REACH_PX) + originX;
+        long obsGMaxX = (long) Math.floor(worldX + radius + MAX_OBSTACLE_QUERY_REACH_PX) + originX;
+        long obsGMinY = (long) Math.floor(worldY - radius - MAX_OBSTACLE_QUERY_REACH_PX) + originY;
+        long obsGMaxY = (long) Math.floor(worldY + radius + MAX_OBSTACLE_QUERY_REACH_PX) + originY;
 
         int minCx = (int) Math.floorDiv(obsGMinX, (long) Chunk.CHUNK_SIZE_PX);
         int maxCx = (int) Math.floorDiv(obsGMaxX, (long) Chunk.CHUNK_SIZE_PX);
@@ -342,7 +371,73 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         return unmodifiableVisibleObstacles;
     }
 
+    @Override
+    public List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> getVisibleFloorDecals(GameCamera camera) {
+        cachedVisibleFloorDecals.clear();
+        if (terrainGenerator == null) {
+            return unmodifiableVisibleFloorDecals;
+        }
+
+        List<Chunk> chunks = (camera != null)
+                ? chunkManager.getVisibleChunks(camera)
+                : chunkManager.getActiveSimulationChunks();
+
+        long originX = chunkManager.getOriginShiftX();
+        long originY = chunkManager.getOriginShiftY();
+        int poolIdx = 0;
+
+        for (int i = 0; i < chunks.size(); i++) {
+            Chunk chunk = chunks.get(i);
+            long key = chunk.getChunkKey();
+            int slot = ((int) (key ^ (key >>> 32) ^ (key * 0x9E3779B97F4A7C15L >>> 32))) & (FLOOR_DECAL_CACHE_SLOTS - 1);
+            List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> chunkDecals;
+            if (cachedFloorChunkValid[slot] && cachedFloorChunkKeys[slot] == key) {
+                chunkDecals = cachedFloorChunkDecals[slot];
+            } else {
+                chunkDecals = AncientRuinsLandmarkPlanner.getOwnedFloorDecalsForChunk(
+                        terrainGenerator, chunk.getChunkX(), chunk.getChunkY());
+                cachedFloorChunkKeys[slot] = key;
+                cachedFloorChunkDecals[slot] = chunkDecals;
+                cachedFloorChunkValid[slot] = true;
+            }
+            for (int j = 0; j < chunkDecals.size(); j++) {
+                AncientRuinsLandmarkPlanner.LandmarkFloorDecal decal = chunkDecals.get(j);
+                float worldX = (float) (decal.getGlobalLeftPx() - originX);
+                float worldY = (float) (decal.getGlobalTopPx() - originY);
+                float width = decal.getWidth();
+                float height = decal.getHeight();
+                if (camera != null) {
+                    floorDecalCullScratch.set(worldX, worldY, width, height);
+                    if (!camera.isVisible(floorDecalCullScratch)) {
+                        continue;
+                    }
+                }
+                AncientRuinsLandmarkPlanner.VisibleFloorDecal pooled;
+                if (poolIdx < floorDecalPool.size()) {
+                    pooled = floorDecalPool.get(poolIdx);
+                } else {
+                    pooled = new AncientRuinsLandmarkPlanner.VisibleFloorDecal();
+                    floorDecalPool.add(pooled);
+                }
+                poolIdx++;
+                pooled.landmarkId = decal.getLandmarkId();
+                pooled.textureId = decal.getTextureId();
+                pooled.worldX = worldX;
+                pooled.worldY = worldY;
+                pooled.width = width;
+                pooled.height = height;
+                pooled.biome = decal.getBiome();
+                cachedVisibleFloorDecals.add(pooled);
+            }
+        }
+
+        return unmodifiableVisibleFloorDecals;
+    }
+
     public void clearCache() {
         cachedVisibleObstacles.clear();
+        cachedVisibleFloorDecals.clear();
+        Arrays.fill(cachedFloorChunkValid, false);
+        Arrays.fill(cachedFloorChunkDecals, null);
     }
 }

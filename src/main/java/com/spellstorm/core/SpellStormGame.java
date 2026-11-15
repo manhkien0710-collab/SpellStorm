@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.spellstorm.assets.FontManager;
 import com.spellstorm.assets.TextureManager;
+import com.spellstorm.camera.GameCamera;
 import com.spellstorm.combat.Element;
 import com.spellstorm.combat.SpellDefinition;
 import com.spellstorm.combat.SpellRegistry;
@@ -21,11 +22,14 @@ import com.spellstorm.entities.TankEnemy;
 import com.spellstorm.math.Vector2D;
 import com.spellstorm.systems.BalanceConfig;
 import com.spellstorm.systems.PowerUpType;
+import com.spellstorm.world.AncientRuinsLandmarkPlanner;
 import com.spellstorm.world.BiomeType;
 import com.spellstorm.world.Chunk;
 import com.spellstorm.world.ChunkManager;
+import com.spellstorm.world.ChunkManagerImpl;
 import com.spellstorm.world.DecoType;
 import com.spellstorm.world.Obstacle;
+import com.spellstorm.world.TerrainGenerator;
 import com.spellstorm.world.TileMap;
 import com.spellstorm.world.TileType;
 import com.spellstorm.world.WorldGrid;
@@ -212,6 +216,8 @@ public class SpellStormGame extends Game {
             setupExplorationForestScenario(targetSession);
         } else if (cfg.hasScenario("exploration-radar")) {
             setupExplorationRadarScenario(targetSession);
+        } else if (cfg.hasScenario("exploration-ruins") || cfg.hasScenario("exploration-ruins-seam")) {
+            setupExplorationRuinsScenario(targetSession, cfg);
         }
 
         if (cfg.isTestLevelUp()) {
@@ -256,6 +262,8 @@ public class SpellStormGame extends Game {
             screen.getCodexOverlay().setVisible(true);
         }
         if (cfg.isScenarioM5Boss() || cfg.isScenarioM5Elements()
+                || cfg.hasScenario("exploration-ruins")
+                || cfg.hasScenario("exploration-ruins-seam")
                 || (cfg.getScreenshotPath() != null && (cfg.isScenarioM2Prototype() || cfg.isTestBridge()))) {
             screen.getTutorialOverlay().dismiss();
         }
@@ -499,6 +507,154 @@ public class SpellStormGame extends Game {
 
         targetSession.getPowerUpManager().spawnPickup(playerPos.cpy().add(-280.0f, 220.0f), PowerUpType.PIERCING_SURGE);
         targetSession.getPowerUpManager().spawnPickup(playerPos.cpy().add(350.0f, -260.0f), PowerUpType.ARCANE_OVERDRIVE);
+    }
+
+    private static void setupExplorationRuinsScenario(GameSession targetSession, EngineConfig cfg) {
+        if (targetSession.getInfiniteWorld() == null) {
+            return;
+        }
+        ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
+        TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
+                ? cmi.getTerrainGenerator()
+                : new TerrainGenerator(targetSession.getSeed());
+
+        boolean preferNegativeSeam = cfg != null && cfg.hasScenario("exploration-ruins-seam");
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = null;
+
+        if (preferNegativeSeam) {
+            // Locate a negative-coordinate ruins cluster straddling chunk boundaries (prefer splitting RUINS pillars)
+            AncientRuinsLandmarkPlanner.LandmarkInstance fallbackSeam = null;
+            for (int ring = 0; ring <= 14 && target == null; ring++) {
+                for (int lmy = -1 - ring; lmy <= -1 && target == null; lmy++) {
+                    for (int lmx = -1 - ring; lmx <= -1; lmx++) {
+                        AncientRuinsLandmarkPlanner.LandmarkInstance candidate =
+                                AncientRuinsLandmarkPlanner.evaluateMacrocell(gen, lmx, lmy);
+                        if (candidate != null && AncientRuinsLandmarkPlanner.spansMultipleChunks(candidate)) {
+                            if (fallbackSeam == null) {
+                                fallbackSeam = candidate;
+                            }
+                            if (spansRuinsPillarAcrossSeam(candidate)) {
+                                target = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (target == null) {
+                target = (fallbackSeam != null)
+                        ? fallbackSeam
+                        : AncientRuinsLandmarkPlanner.findNearestLandmark(gen, -1, -1, 14);
+            }
+        } else {
+            target = AncientRuinsLandmarkPlanner.findNearestLandmark(gen, 0, 0, 14);
+        }
+
+        if (target == null) {
+            return;
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float ax = (float) (target.getAnchorGlobalPxX() - originX);
+        float ay = (float) (target.getAnchorGlobalPxY() - originY);
+
+        Vector2D playerPos;
+        Vector2D cameraCenter;
+        if (cfg != null && cfg.hasScenario("ruins-walk-inside")) {
+            playerPos = new Vector2D(ax, ay);
+            cameraCenter = new Vector2D(ax, ay);
+        } else if (cfg != null && cfg.hasScenario("ruins-behind-pillar")) {
+            // Stand directly north (behind) the NW RUINS pillar (ax - 56, ay - 46) cleanly outside colRadius
+            playerPos = new Vector2D(ax - 56.0f, ay - 88.0f);
+            cameraCenter = new Vector2D(ax - 24.0f, ay - 40.0f);
+        } else if (cfg != null && cfg.hasScenario("ruins-front-pillar")) {
+            // Stand directly south (in front) of the NW RUINS pillar (ax - 56, ay - 46) cleanly outside colRadius
+            playerPos = new Vector2D(ax - 56.0f, ay - 22.0f);
+            cameraCenter = new Vector2D(ax - 24.0f, ay - 20.0f);
+        } else {
+            // South entrance approach overlooking the entire runic dais & corner pillars
+            playerPos = new Vector2D(ax, ay + 96.0f);
+            cameraCenter = new Vector2D(ax, ay + 24.0f);
+        }
+
+        System.out.printf(
+                "[ExplorationRuins] landmarkId=0x%016X seed=%d anchorGlobal=(%d,%d) ownerChunk=(%d,%d) crossSeam=%s biome=%s variant=%d%n",
+                target.getLandmarkId(),
+                targetSession.getSeed(),
+                target.getAnchorGlobalPxX(),
+                target.getAnchorGlobalPxY(),
+                target.getFloorDecal().getOwnerChunkX(),
+                target.getFloorDecal().getOwnerChunkY(),
+                AncientRuinsLandmarkPlanner.spansMultipleChunks(target),
+                target.getBiome(),
+                target.getVariant()
+        );
+
+        GameCamera camera = targetSession.getCamera();
+        if (cfg != null && cfg.hasScenario("ruins-zoom-min")) {
+            camera.setZoom(GameCamera.MIN_ZOOM);
+        } else if (cfg != null && cfg.hasScenario("ruins-zoom-max")) {
+            camera.setZoom(GameCamera.MAX_ZOOM);
+        } else {
+            camera.setZoom(GameCamera.DEFAULT_ZOOM);
+        }
+
+        WorldGrid worldGrid = targetSession.getWorldGrid();
+        targetSession.getPlayer().setPosition(playerPos);
+        camera.setCenter(cameraCenter.x, cameraCenter.y);
+        cm.updateStreaming(targetSession.getPlayer().getPosition(), camera);
+
+        BalanceConfig balance = BalanceConfig.defaults();
+        if (cfg != null && cfg.hasScenario("ruins-combat-nav")) {
+            Vector2D meleePos = findNearestTraversableSpawn(worldGrid, new Vector2D(ax - 120.0f, ay - 96.0f), MeleeEnemy.DEFAULT_RADIUS);
+            Vector2D rangedPos = findNearestTraversableSpawn(worldGrid, new Vector2D(ax + 128.0f, ay - 12.0f), RangedEnemy.DEFAULT_RADIUS);
+            Vector2D tankPos = findNearestTraversableSpawn(worldGrid, new Vector2D(ax, ay - 140.0f), TankEnemy.DEFAULT_RADIUS);
+            MeleeEnemy fiend = new MeleeEnemy(meleePos);
+            RangedEnemy cultist = new RangedEnemy(rangedPos);
+            TankEnemy golem = new TankEnemy(tankPos);
+            balance.applyToEnemy(fiend);
+            balance.applyToEnemy(cultist);
+            balance.applyToEnemy(golem);
+            targetSession.addEnemy(fiend);
+            targetSession.addEnemy(cultist);
+            targetSession.addEnemy(golem);
+        } else {
+            Vector2D fiendPos = findNearestTraversableSpawn(worldGrid, new Vector2D(ax - 148.0f, ay - 110.0f), MeleeEnemy.DEFAULT_RADIUS);
+            Vector2D cultistPos = findNearestTraversableSpawn(worldGrid, new Vector2D(ax + 152.0f, ay + 18.0f), RangedEnemy.DEFAULT_RADIUS);
+            MeleeEnemy fiend = new MeleeEnemy(fiendPos);
+            RangedEnemy cultist = new RangedEnemy(cultistPos);
+            balance.applyToEnemy(fiend);
+            balance.applyToEnemy(cultist);
+            targetSession.addEnemy(fiend);
+            targetSession.addEnemy(cultist);
+        }
+        if (cfg == null || !cfg.hasScenario("ruins-combat-nav")) {
+            targetSession.getExperienceSystem().spawnPickup(new Vector2D(ax + 150.0f, ay + 135.0f), 10);
+            targetSession.getPowerUpManager().spawnPickup(new Vector2D(ax + 116.0f, ay - 112.0f), PowerUpType.ARCANE_OVERDRIVE);
+        }
+    }
+
+    private static boolean spansRuinsPillarAcrossSeam(AncientRuinsLandmarkPlanner.LandmarkInstance landmark) {
+        if (landmark == null) {
+            return false;
+        }
+        Integer baseCx = null;
+        Integer baseCy = null;
+        for (AncientRuinsLandmarkPlanner.LandmarkProp prop : landmark.getProps()) {
+            if (prop.getType() != DecoType.RUINS) {
+                continue;
+            }
+            int cx = prop.getOwnerChunkX();
+            int cy = prop.getOwnerChunkY();
+            if (baseCx == null) {
+                baseCx = cx;
+                baseCy = cy;
+            } else if (cx != baseCx || cy != baseCy) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Vector2D findNearestTraversableSpawn(WorldGrid worldGrid, Vector2D desiredPos, float radius) {

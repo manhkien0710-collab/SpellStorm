@@ -5,6 +5,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.spellstorm.assets.TextureManager;
 import com.spellstorm.camera.GameCamera;
 import com.spellstorm.math.Vector2D;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -76,6 +77,14 @@ public interface WorldGrid {
      * For bounded maps without camera, returns all placed obstacles.
      */
     List<Obstacle> getVisibleObstacles(GameCamera camera);
+
+    /**
+     * Returns non-solid landmark floor decals (e.g., ancient ruins courtyard dais slabs)
+     * visible within the camera frustum, rendered below shadows and Y-depth objects.
+     */
+    default List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> getVisibleFloorDecals(GameCamera camera) {
+        return Collections.emptyList();
+    }
 
     /**
      * Returns obstacles near the given world position within searchRadius.

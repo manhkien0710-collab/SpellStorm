@@ -154,10 +154,20 @@ public class TerrainGenerator {
     }
 
     /**
-     * Places decorations within chunk using 8x8 macro-grid Poisson cell jitter.
+     * Places natural decorations within chunk using 8x8 macro-grid Poisson cell jitter,
+     * plus deterministic {@link AncientRuinsLandmarkPlanner} static ruins cluster props
+     * partitioned by global chunk ownership.
+     *
+     * <p>Non-landmark chunks preserve the exact Phase D.1 obstacle list and index ordering.
+     * Chunks overlapping a landmark suppress conflicting natural decorations inside the courtyard
+     * clearing and append chunk-owned landmark props sorted deterministically by (y, x, typeId).
      */
     public List<Obstacle> generateDecorations(int cx, int cy) {
         List<Obstacle> obstacles = new ArrayList<>(32);
+        List<AncientRuinsLandmarkPlanner.LandmarkInstance> nearbyLandmarks =
+                AncientRuinsLandmarkPlanner.getLandmarksForChunk(this, cx, cy);
+        long chunkOriginPxX = (long) cx * (long) Chunk.CHUNK_SIZE_PX;
+        long chunkOriginPxY = (long) cy * (long) Chunk.CHUNK_SIZE_PX;
         float cellMargin = 22.0f;
         float jitterSpan = 128.0f - 2.0f * cellMargin; // 84.0f
 
@@ -195,6 +205,15 @@ public class TerrainGenerator {
                     continue;
                 }
 
+                if (!nearbyLandmarks.isEmpty()) {
+                    double globalDecoX = (double) chunkOriginPxX + (double) localX;
+                    double globalDecoY = (double) chunkOriginPxY + (double) localY;
+                    if (AncientRuinsLandmarkPlanner.shouldSuppressNaturalDecoration(
+                            nearbyLandmarks, globalDecoX, globalDecoY)) {
+                        continue;
+                    }
+                }
+
                 int candGx = ChunkKey.worldToTileX(posX);
                 int candGy = ChunkKey.worldToTileY(posY);
                 TileType candTile = sampleTileType(candGx, candGy);
@@ -222,7 +241,19 @@ public class TerrainGenerator {
             }
         }
 
-        obstacles.sort(Comparator.comparingDouble(o -> o.getPosition().y));
+        for (int i = 0; i < nearbyLandmarks.size(); i++) {
+            List<AncientRuinsLandmarkPlanner.LandmarkProp> props = nearbyLandmarks.get(i).getProps();
+            for (int j = 0; j < props.size(); j++) {
+                AncientRuinsLandmarkPlanner.LandmarkProp prop = props.get(j);
+                if (prop.belongsToChunk(cx, cy)) {
+                    obstacles.add(prop.toLocalObstacle(cx, cy));
+                }
+            }
+        }
+
+        obstacles.sort(Comparator.<Obstacle>comparingDouble(o -> o.getPosition().y)
+                .thenComparingDouble(o -> o.getPosition().x)
+                .thenComparingInt(o -> o.getType().getId()));
         return obstacles;
     }
 

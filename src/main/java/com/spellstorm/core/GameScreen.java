@@ -45,6 +45,8 @@ import com.spellstorm.ui.SettingsOverlay;
 import com.spellstorm.ui.TitleScreen;
 import com.spellstorm.ui.TutorialOverlay;
 import com.spellstorm.ui.ViewportManager;
+import com.spellstorm.world.AncientRuinsLandmarkPlanner;
+import com.spellstorm.world.BiomeType;
 import com.spellstorm.world.DecoType;
 import com.spellstorm.world.FloatingOriginAware;
 import com.spellstorm.world.Obstacle;
@@ -359,9 +361,10 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
 
         enableAlphaBlend();
 
-        // A. Terrain Tiles
+        // A. Terrain Tiles & Non-Solid Landmark Floor Decals
         batch.begin();
         session.getWorldGrid().drawTerrain(batch, textureManager, camera, renderAnimElapsed);
+        renderLandmarkFloorDecals(batch, camera);
         batch.end();
 
         // B. Ground Shadows, Pickup Halos & Subtle Projectile Under-Glows
@@ -409,6 +412,34 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
             Gdx.gl.glEnable(GL20.GL_BLEND);
             Gdx.gl.glBlendFuncSeparate(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA,
                     GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        }
+    }
+
+    private void renderLandmarkFloorDecals(SpriteBatch batch, GameCamera camera) {
+        if (batch == null || textureManager == null || Gdx.gl == null) {
+            return;
+        }
+        List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> decals =
+                session.getWorldGrid().getVisibleFloorDecals(camera);
+        if (decals == null || decals.isEmpty()) {
+            return;
+        }
+        try {
+            for (int i = 0; i < decals.size(); i++) {
+                AncientRuinsLandmarkPlanner.VisibleFloorDecal decal = decals.get(i);
+                TextureRegion region = textureManager.getRegion(decal.textureId);
+                if (region == null) {
+                    continue;
+                }
+                if (decal.biome == BiomeType.FOREST) {
+                    batch.setColor(0.88f, 0.94f, 0.89f, 0.95f);
+                } else {
+                    batch.setColor(0.95f, 0.96f, 0.93f, 0.95f);
+                }
+                drawRegion(batch, region, decal.worldX, decal.worldY, decal.width, decal.height);
+            }
+        } finally {
+            batch.setColor(Color.WHITE);
         }
     }
 
