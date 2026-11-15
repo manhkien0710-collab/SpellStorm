@@ -117,6 +117,12 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     @Override
+    public Chunk peekLoadedChunk(int cx, int cy) {
+        CacheEntry entry = cache.get(ChunkKey.of(cx, cy));
+        return entry != null ? entry.chunk : null;
+    }
+
+    @Override
     public Chunk getChunk(long chunkKey) {
         // Fast path 1: Memoized intra-chunk query
         if (chunkKey == lastChunkKey && lastChunk != null) {

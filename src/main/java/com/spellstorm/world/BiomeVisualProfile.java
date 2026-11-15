@@ -239,7 +239,7 @@ public final class BiomeVisualProfile {
 
     /**
      * Computes C^1-continuous smoothstep biome weights across the Whittaker classification boundaries
-     * ({@code T=0.35}, {@code T=0.65}, {@code M=0.45}, {@code M=0.40} with half-width {@code 0.06f}).
+     * ({@code T=0.35}, {@code T=0.65}, {@code M=0.45}, {@code M=0.40} with half-width {@code 0.08f}).
      * Writes 5 non-negative weights indexed by {@link BiomeType#ordinal()} summing to {@code 1.0f}.
      */
     public static void computeBiomeWeights(float temperature, float moisture, float[] weightsOut) {

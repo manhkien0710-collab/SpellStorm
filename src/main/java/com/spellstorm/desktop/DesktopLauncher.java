@@ -3,6 +3,8 @@ package com.spellstorm.desktop;
 import com.badlogic.gdx.Files;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Window;
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter;
 import com.badlogic.gdx.files.FileHandle;
 import com.spellstorm.assets.AssetRegistry;
 import com.spellstorm.assets.AssetRegistry.FontId;
@@ -46,7 +48,33 @@ public class DesktopLauncher {
         // Configure window icon if asset is available
         setWindowIconIfPresent(lwjglConfig);
 
-        new Lwjgl3Application(new SpellStormGame(config), lwjglConfig);
+        SpellStormGame game = new SpellStormGame(config);
+        if (config.isTracePacing()) {
+            lwjglConfig.setWindowListener(new Lwjgl3WindowAdapter() {
+                @Override
+                public void created(Lwjgl3Window window) {
+                    game.onWindowCreated(window != null && window.isFocused(),
+                            window != null && window.isIconified());
+                }
+
+                @Override
+                public void focusLost() {
+                    game.onWindowFocusChanged(false);
+                }
+
+                @Override
+                public void focusGained() {
+                    game.onWindowFocusChanged(true);
+                }
+
+                @Override
+                public void iconified(boolean isIconified) {
+                    game.onWindowIconified(isIconified);
+                }
+            });
+        }
+
+        new Lwjgl3Application(game, lwjglConfig);
     }
 
     private static void setWindowIconIfPresent(Lwjgl3ApplicationConfiguration config) {

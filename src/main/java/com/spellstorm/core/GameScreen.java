@@ -303,6 +303,9 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
         }
 
         // 6. Update simulation session
+        PacingTraceRecorder trace = (game != null) ? game.getPacingTrace() : null;
+        long tUpdateStart = trace != null ? System.nanoTime() : 0L;
+
         boolean autoplay = game != null && game.getConfig() != null && game.getConfig().isAutoplay();
         session.update(dt, worldMouse, uiMouse, autoplay);
 
@@ -327,13 +330,19 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
         }
 
         // 7. World Space Render Pass
+        long tWorldStart = trace != null ? System.nanoTime() : 0L;
         OrthographicCamera gdxCam = camera.getOrthographicCamera();
         viewportManager.applyWorldViewport(gdxCam);
         renderWorldPass(camera, gdxCam);
 
         // 8. Screen Space UI Render Pass (fixed 1280x720 virtual UI)
+        long tUiStart = trace != null ? System.nanoTime() : 0L;
         viewportManager.applyUiViewport();
         renderUiPass(uiMouse);
+        if (trace != null) {
+            long tUiEnd = System.nanoTime();
+            trace.recordScreenPhases(tWorldStart - tUpdateStart, tUiStart - tWorldStart, tUiEnd - tUiStart);
+        }
     }
 
     // =========================================================================

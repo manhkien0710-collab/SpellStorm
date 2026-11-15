@@ -59,6 +59,9 @@ public class SpellStormGame extends Game {
     private long stallOver100msCount = 0L;
     private boolean paused = false;
     private RuntimeTelemetrySnapshot lastTelemetrySnapshot = null;
+    private PacingTraceRecorder pacingTrace = null;
+    private Boolean pendingWindowFocused = null;
+    private Boolean pendingWindowIconified = null;
     private boolean initialized = false;
     private boolean screenshotCaptured = false;
 
@@ -570,9 +573,15 @@ public class SpellStormGame extends Game {
             return;
         }
 
+        long traceFrameStartNanos = pacingTrace != null ? nanoTimeSource.getAsLong() : 0L;
+        if (pacingTrace != null) {
+            pacingTrace.beginFrame(traceFrameStartNanos);
+        }
+
         // Simulation loop preserves the max 100ms delta clamp for physics stability;
         // FPS / elapsed telemetry uses the independent monotonic wall-clock below.
         float rawDelta = Gdx.graphics != null ? Gdx.graphics.getDeltaTime() : (1f / 60f);
+        float trueRawDelta = Gdx.graphics != null ? Gdx.graphics.getRawDeltaTime() : rawDelta;
         float dt = Math.min(Math.max(rawDelta, 0.0f), 0.1f);
         this.matchElapsedTime += dt;
 
@@ -598,6 +607,9 @@ public class SpellStormGame extends Game {
                     }
                     if (stepWallNanos > STALL_THRESHOLD_NANOS) {
                         stallOver100msCount++;
+                    }
+                    if (pacingTrace != null) {
+                        pacingTrace.endFrame(nowNanos, trueRawDelta, rawDelta, dt, stepWallNanos, session);
                     }
                 }
             }
@@ -641,6 +653,9 @@ public class SpellStormGame extends Game {
             paused = true;
             if (telemetryWindowStartNanos >= 0L) {
                 pausedAtNanos = nanoTimeSource.getAsLong();
+                if (pacingTrace != null) {
+                    pacingTrace.onAppPause(pausedAtNanos);
+                }
             }
         }
         super.pause();
@@ -652,7 +667,11 @@ public class SpellStormGame extends Game {
         if (paused) {
             long nowNanos = nanoTimeSource.getAsLong();
             if (telemetryWindowStartNanos >= 0L && pausedAtNanos >= 0L) {
-                pausedTotalNanos += Math.max(0L, nowNanos - pausedAtNanos);
+                long seg = Math.max(0L, nowNanos - pausedAtNanos);
+                pausedTotalNanos += seg;
+                if (pacingTrace != null) {
+                    pacingTrace.onAppResume(nowNanos, seg / 1_000_000_000.0);
+                }
             }
             pausedAtNanos = -1L;
             paused = false;
@@ -660,6 +679,32 @@ public class SpellStormGame extends Game {
                 lastActiveSampleNanos = nowNanos;
             }
         }
+    }
+
+    public void onWindowCreated(boolean focused, boolean iconified) {
+        this.pendingWindowFocused = focused;
+        this.pendingWindowIconified = iconified;
+        if (pacingTrace != null) {
+            pacingTrace.onWindowCreated(nanoTimeSource.getAsLong(), focused, iconified);
+        }
+    }
+
+    public void onWindowFocusChanged(boolean focused) {
+        this.pendingWindowFocused = focused;
+        if (pacingTrace != null) {
+            pacingTrace.onWindowFocusChanged(nanoTimeSource.getAsLong(), focused);
+        }
+    }
+
+    public void onWindowIconified(boolean iconified) {
+        this.pendingWindowIconified = iconified;
+        if (pacingTrace != null) {
+            pacingTrace.onWindowIconified(nanoTimeSource.getAsLong(), iconified);
+        }
+    }
+
+    public PacingTraceRecorder getPacingTrace() {
+        return pacingTrace;
     }
 
     @Override
@@ -696,6 +741,9 @@ public class SpellStormGame extends Game {
 
         if (telemetryWindowStartNanos >= 0L && lastTelemetrySnapshot != null) {
             System.out.println(lastTelemetrySnapshot.formatSummaryLine());
+            if (pacingTrace != null) {
+                System.out.println(pacingTrace.formatReport(lastTelemetrySnapshot));
+            }
         }
 
         this.paused = false;
@@ -716,6 +764,12 @@ public class SpellStormGame extends Game {
         this.stallOver100msCount = 0L;
         this.paused = false;
         this.lastTelemetrySnapshot = null;
+        this.pacingTrace = config.isTracePacing() ? new PacingTraceRecorder(nowNanos) : null;
+        if (this.pacingTrace != null && (pendingWindowFocused != null || pendingWindowIconified != null)) {
+            this.pacingTrace.setInitialWindowState(
+                    Boolean.TRUE.equals(pendingWindowFocused),
+                    Boolean.TRUE.equals(pendingWindowIconified));
+        }
     }
 
     private RuntimeTelemetrySnapshot buildTelemetrySnapshot(long windowEndNanos) {

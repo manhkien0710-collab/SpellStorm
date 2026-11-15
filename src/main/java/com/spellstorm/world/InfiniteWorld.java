@@ -100,6 +100,11 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     }
 
     @Override
+    public Chunk peekLoadedChunk(int cx, int cy) {
+        return chunkManager.peekLoadedChunk(cx, cy);
+    }
+
+    @Override
     public boolean isSolidTile(int tx, int ty) {
         return getTile(tx, ty).isSolid();
     }

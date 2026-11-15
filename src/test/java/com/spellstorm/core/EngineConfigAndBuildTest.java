@@ -153,4 +153,15 @@ public class EngineConfigAndBuildTest {
         assertFalse(eqEmpty.isTileMapMode());
         assertTrue(eqEmpty.isInfiniteMode());
     }
+
+    @Test
+    @DisplayName("2.7 EngineConfig defaults tracePacing=false and parses --trace-pacing opt-in flag")
+    void testEngineConfigTracePacingFlag() {
+        EngineConfig defaults = new EngineConfig();
+        assertFalse(defaults.isTracePacing());
+
+        EngineConfig traced = EngineConfig.fromArgs(new String[]{"--trace-pacing", "--autoplay"});
+        assertTrue(traced.isTracePacing());
+        assertTrue(traced.isAutoplay());
+    }
 }

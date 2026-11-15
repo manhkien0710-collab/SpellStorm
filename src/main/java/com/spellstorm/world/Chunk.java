@@ -57,5 +57,19 @@ public interface Chunk {
         draw(batch, textureManager, worldOriginX, worldOriginY, elapsed);
     }
 
+    int EDGE_N = 0;
+    int EDGE_E = 1;
+    int EDGE_S = 2;
+    int EDGE_W = 3;
+
+    /**
+     * Monotonic version token for the specified chunk boundary edge ({@link #EDGE_N}..{@link #EDGE_W}).
+     * Changes whenever a border tile along that edge mutates or when a chunk instance is newly created/reloaded.
+     * Returns {@code 0L} for implementations that do not track border versions.
+     */
+    default long getBorderEdgeVersion(int edgeDir) {
+        return 0L;
+    }
+
     void applyDelta(ChunkDelta delta);
 }

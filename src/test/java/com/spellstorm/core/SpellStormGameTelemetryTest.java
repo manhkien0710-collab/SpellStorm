@@ -251,4 +251,71 @@ public class SpellStormGameTelemetryTest {
         assertEquals(1L, secondSnap.getRenderedFrames());
         assertEquals(0L, secondSnap.getStallsOver100ms());
     }
+
+    @Test
+    @DisplayName("SS-028: PacingTraceRecorder separates raw/clamped/wall/PLAYING clocks, freezes, restart, and foreground/background")
+    void testPacingTraceSeparatesClocksFreezesRestartsAndFocus() {
+        long startNs = 10_000_000_000L;
+        PacingTraceRecorder trace = new PacingTraceRecorder(startNs);
+        trace.onWindowCreated(startNs + 1_000_000L, true, false);
+
+        GameSession session = GameSession.createInfiniteSession(null, 42L, false);
+        // 1. Title screen freeze (START): 5 frames * 16ms -> app dt advances, session PLAYING clock stays 0
+        long t = startNs;
+        for (int i = 0; i < 5; i++) {
+            t += 16_000_000L;
+            trace.beginFrame(t - 2_000_000L);
+            trace.endFrame(t, 0.016f, 0.016f, 0.016f, 16_000_000L, session);
+        }
+        assertEquals(0.0f, session.getMatchElapsed(), 1e-6f);
+
+        // 2. Playing + 250ms raw stall clamped to 100ms (foreground)
+        session.startMatch();
+        for (int i = 0; i < 10; i++) {
+            t += 16_000_000L;
+            trace.beginFrame(t - 2_000_000L);
+            session.update(0.016f);
+            trace.endFrame(t, 0.016f, 0.016f, 0.016f, 16_000_000L, session);
+        }
+        t += 250_000_000L;
+        trace.beginFrame(t - 3_000_000L);
+        session.update(0.1f);
+        trace.endFrame(t, 0.250f, 0.250f, 0.100f, 250_000_000L, session);
+
+        // 3. Paused freeze + Unfocused background tick
+        session.setPaused(true);
+        trace.onWindowFocusChanged(t + 1_000_000L, false);
+        for (int i = 0; i < 3; i++) {
+            t += 33_333_333L;
+            trace.beginFrame(t - 1_000_000L);
+            session.update(0.033f);
+            trace.endFrame(t, 0.0333f, 0.0333f, 0.0333f, 33_333_333L, session);
+        }
+
+        // 4. Restart back to PLAYING
+        trace.onWindowFocusChanged(t + 1_000_000L, true);
+        session.restartMatch();
+        for (int i = 0; i < 4; i++) {
+            t += 16_000_000L;
+            trace.beginFrame(t - 2_000_000L);
+            session.update(0.016f);
+            trace.endFrame(t, 0.016f, 0.016f, 0.016f, 16_000_000L, session);
+        }
+
+        SpellStormGame.RuntimeTelemetrySnapshot snap = new SpellStormGame.RuntimeTelemetrySnapshot(
+                GameSession.WorldMode.INFINITE_WORLD, 23L, 0.48f,
+                0.704, 0.704, 0.0, 32.67,
+                false, false, true, 250.0, 1L, 60);
+        String report = trace.formatReport(snap);
+        assertTrue(report.contains("restarts=1"), "Must detect session restart: " + report);
+        assertTrue(report.contains("rawClamps=1, gdxClamps=1"), "Must count >100ms delta clamp: " + report);
+        assertTrue(report.contains("clampedOverflowLost=0.150s"), "Must measure lost 150ms from 250ms->100ms clamp: " + report);
+        assertTrue(report.contains("Foreground(focused=true): frames=20"), "Must split FG frame count: " + report);
+        assertTrue(report.contains("Background(focused=false): frames=3"), "Must split BG frame count: " + report);
+        assertTrue(report.contains("START[frames=5"), "Must isolate START menu freeze: " + report);
+        assertTrue(report.contains("PAUSED[frames=3"), "Must isolate PAUSED freeze: " + report);
+        assertTrue(report.contains("PLAYING[frames=15"), "Must isolate PLAYING frames: " + report);
+        assertTrue(report.contains("sessionPlayingCurrent=0.064s, sessionPlayingCumulative=0.324s"),
+                "Must distinguish current vs cumulative session PLAYING clock across restart: " + report);
+    }
 }

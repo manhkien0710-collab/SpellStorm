@@ -1,13 +1,13 @@
 # Milestone 4 Headless Simulation Timing & Memory Benchmark Report
 
 **Milestone**: Phase C Playable Prototype & Gate 2 Delivery  
-**Timestamp**: 2026-11-15T18:32:34Z  
+**Timestamp**: 2026-11-15T19:13:47Z  
 **Branch**: `feature/infinite-world`  
-**Commit**: `a3df2e7+working-tree`  
-**Base Commit**: `a3df2e73d0bf6fa9333959c82fc23f07a71a8312`  
+**Commit**: `4a30e21+working-tree`  
+**Base Commit**: `4a30e21fd9892fdc97efb9fac721cd3a92d88041`  
 **Working Tree Dirty**: `true`  
-**Source Fingerprint (SHA-256)**: `70d263b300bd3893d94ce2e84536dbfe700f49ca35b6416ec2db130230bce575` (193 source/test/build files; report output excluded)  
-**Dirty Paths (excluding report)**: `AGENTS.md, docs/ART_STYLE_GUIDE.md, docs/handoffs/ANTIGRAVITY_NEXT.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND2.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND3.md, docs/handoffs/ANTIGRAVITY_PHASE_D_START.md, docs/handoffs/ANTIGRAVITY_RESPONSE.md, docs/handoffs/ANTIGRAVITY_RESPONSE_ROUND2.md, docs/handoffs/ANTIGRAVITY_RESPONSE_ROUND3.md, docs/handoffs/USER_GATE2_ACCEPTANCE.md, docs/reviews/CANDIDATE_ROUND2_26ad4186fb5d.json, docs/reviews/CODEX_GATE2_CLOSEOUT_PHASE_D.md, ... (+51 more)`  
+**Source Fingerprint (SHA-256)**: `502e22f3b5f50e7b7d9e8cc763d63a0c090a25416bcce17ec27c06f591b01651` (194 source/test/build files; report output excluded)  
+**Dirty Paths (excluding report)**: `AGENTS.md, docs/handoffs/ANTIGRAVITY_NEXT.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND2.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND3.md, docs/handoffs/ANTIGRAVITY_PHASE_D_RESPONSE.md, docs/handoffs/ANTIGRAVITY_PHASE_D_REVIEW_FOLLOWUP.md, docs/handoffs/ANTIGRAVITY_PHASE_D_START.md, docs/handoffs/ANTIGRAVITY_RESPONSE.md, docs/handoffs/ANTIGRAVITY_RESPONSE_ROUND2.md, docs/handoffs/ANTIGRAVITY_RESPONSE_ROUND3.md, docs/handoffs/USER_GATE2_ACCEPTANCE.md, docs/reviews/CANDIDATE_ROUND2_26ad4186fb5d.json, ... (+58 more)`  
 **Simulated Viewport Target**: 1280x720 (60 Hz / 16.67 ms CPU simulation budget)  
 **Test Class**: `com.spellstorm.benchmark.InfiniteWorldPerformanceBenchmarkTest`  
 **Scope & Limitation**: Pure CPU simulation + JVM heap benchmark under LibGDX `HeadlessApplication` + Mock `GL20`. Does **NOT** measure OpenGL GPU renderer FPS, VRAM, audio hardware, window VSync, or human input loop (`Chưa xác nhận` outside live LWJGL3 runtime).  
@@ -16,10 +16,10 @@
 
 | Metric | Target Budget | Measured Value | Headroom / Margin | Benchmark Check |
 |---|---|---|---|---|
-| **Average CPU Sim Step** | < 16.67 ms (60 Hz budget) | **0.047 ms** (21426.7 sim-steps/s CPU) | **+99.7%** | **PASS** |
-| **95th Percentile (P95)** | < 14.00 ms | **0.078 ms** | **+99.4%** | **PASS** |
-| **99th Percentile (P99)** | < 16.60 ms | **0.137 ms** | **+99.2%** | **PASS** |
-| **Resident JVM Heap** | < 60.0 MB | **9.03 MB** | **+51.0 MB** | **PASS** |
+| **Average CPU Sim Step** | < 16.67 ms (60 Hz budget) | **0.033 ms** (30748.0 sim-steps/s CPU) | **+99.8%** | **PASS** |
+| **95th Percentile (P95)** | < 14.00 ms | **0.029 ms** | **+99.8%** | **PASS** |
+| **99th Percentile (P99)** | < 16.60 ms | **0.153 ms** | **+99.1%** | **PASS** |
+| **Resident JVM Heap** | < 60.0 MB | **9.01 MB** | **+51.0 MB** | **PASS** |
 | **Active Chunk Cache Size** | <= 64 chunks | **64 chunks** | Within capacity | **PASS** |
 | **Exploration Distance** | >= 20 chunks | **20 chunks** | Multi-quadrant | **PASS** |
 | **Floating Origin Rebases** | >= 5 shifts | **19 shifts** | Zero-glitch shifts | **PASS** |
@@ -28,12 +28,12 @@
 
 | Percentile | CPU Step Duration (ms) | Headless CPU Throughput (steps/s) |
 |---|---|---|
-| Minimum (Best) | 0.013 ms | 76511.1 steps/s |
-| P50 (Median) | 0.037 ms | 26676.6 steps/s |
-| P90 | 0.058 ms | 17333.4 steps/s |
-| P95 (Upper SLA) | 0.078 ms | 12857.1 steps/s |
-| P99 (Tail Latency) | 0.137 ms | 7302.8 steps/s |
-| Maximum (Worst) | 1.301 ms | 768.5 steps/s |
+| Minimum (Best) | 0.016 ms | 62065.5 steps/s |
+| P50 (Median) | 0.022 ms | 45668.4 steps/s |
+| P90 | 0.026 ms | 38318.6 steps/s |
+| P95 (Upper SLA) | 0.029 ms | 33995.1 steps/s |
+| P99 (Tail Latency) | 0.153 ms | 6525.4 steps/s |
+| Maximum (Worst) | 1.635 ms | 611.8 steps/s |
 
 ## 3. Workload Configuration
 

@@ -30,6 +30,14 @@ public interface ChunkManager extends FloatingOriginAware {
     Chunk getChunk(int cx, int cy);
 
     /**
+     * Returns chunk at signed chunk coordinates (cx, cy) ONLY if it is already loaded in memory,
+     * without generating missing chunks or mutating LRU eviction order.
+     */
+    default Chunk peekLoadedChunk(int cx, int cy) {
+        return null;
+    }
+
+    /**
      * Fast retrieval by 64-bit packed chunk key.
      */
     Chunk getChunk(long chunkKey);

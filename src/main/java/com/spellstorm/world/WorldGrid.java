@@ -121,4 +121,12 @@ public interface WorldGrid {
         }
         return true;
     }
+
+    /**
+     * Non-loading peek for an already-resident chunk at chunk coordinates (cx, cy), if supported.
+     * Used by per-chunk render cache validation without triggering chunk generation or tile queries.
+     */
+    default Chunk peekLoadedChunk(int cx, int cy) {
+        return null;
+    }
 }

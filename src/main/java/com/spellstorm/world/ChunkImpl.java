@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * High-performance spatial chunk implementation representing a 32x32 tile unit (1024x1024 px).
@@ -42,6 +43,14 @@ public class ChunkImpl implements Chunk {
     private long cachedOriginX = Long.MIN_VALUE;
     private long cachedOriginY = Long.MIN_VALUE;
 
+    private static final AtomicLong BORDER_VERSION_SEQ = new AtomicLong(1L);
+
+    // Per-edge monotonic version tokens for O(1) neighbor border cache invalidation
+    private long northEdgeVersion = nextBorderVersion();
+    private long eastEdgeVersion = nextBorderVersion();
+    private long southEdgeVersion = nextBorderVersion();
+    private long westEdgeVersion = nextBorderVersion();
+
     // Lazy bounded per-chunk render cache (allocated ONLY on prepareRenderCache / tinted draw)
     private byte[] cachedVariantFrames;
     private int[] cachedTileTints;
@@ -50,7 +59,15 @@ public class ChunkImpl implements Chunk {
     private boolean hasAnyCachedTransitions = false;
     private Autotiler cachedAutotiler;
     private WorldGrid cachedWorld;
+    private long cachedNeighborNorthVer;
+    private long cachedNeighborEastVer;
+    private long cachedNeighborSouthVer;
+    private long cachedNeighborWestVer;
     private boolean renderCacheDirty = true;
+
+    private static long nextBorderVersion() {
+        return BORDER_VERSION_SEQ.getAndIncrement();
+    }
 
     /**
      * Constructs a chunk initialized with all {@link TileType#GRASS} tiles.
@@ -109,6 +126,7 @@ public class ChunkImpl implements Chunk {
     public void setLocalTile(int lx, int ly, TileType type) {
         if (lx >= 0 && lx < CHUNK_TILES && ly >= 0 && ly < CHUNK_TILES) {
             tiles[(ly << 5) | lx] = (byte) (type != null ? type.getId() : TileType.GRASS.getId());
+            bumpBorderVersionsForLocalTile(lx, ly);
             renderCacheDirty = true;
         }
     }
@@ -243,6 +261,9 @@ public class ChunkImpl implements Chunk {
                 int idx = entry.getKey() & 0xFFFF;
                 if (idx >= 0 && idx < TILE_COUNT) {
                     tiles[idx] = entry.getValue();
+                    int lx = idx & (CHUNK_TILES - 1);
+                    int ly = idx >>> 5;
+                    bumpBorderVersionsForLocalTile(lx, ly);
                 }
             }
             renderCacheDirty = true;
@@ -284,11 +305,60 @@ public class ChunkImpl implements Chunk {
      * {@code autotiler} and {@code world}. No-ops when {@code autotiler} is null or the cache
      * is already clean for the given autotiler and world reference.
      */
+    private void bumpBorderVersionsForLocalTile(int lx, int ly) {
+        if (ly == 0) {
+            northEdgeVersion = nextBorderVersion();
+        }
+        if (lx == CHUNK_TILES - 1) {
+            eastEdgeVersion = nextBorderVersion();
+        }
+        if (ly == CHUNK_TILES - 1) {
+            southEdgeVersion = nextBorderVersion();
+        }
+        if (lx == 0) {
+            westEdgeVersion = nextBorderVersion();
+        }
+    }
+
+    @Override
+    public long getBorderEdgeVersion(int edgeDir) {
+        return switch (edgeDir) {
+            case EDGE_N -> northEdgeVersion;
+            case EDGE_E -> eastEdgeVersion;
+            case EDGE_S -> southEdgeVersion;
+            case EDGE_W -> westEdgeVersion;
+            default -> 0L;
+        };
+    }
+
+    private boolean areNeighborBordersCurrent(WorldGrid world) {
+        return readNeighborBorderVersion(world, chunkX, chunkY - 1, EDGE_S) == cachedNeighborNorthVer
+                && readNeighborBorderVersion(world, chunkX + 1, chunkY, EDGE_W) == cachedNeighborEastVer
+                && readNeighborBorderVersion(world, chunkX, chunkY + 1, EDGE_N) == cachedNeighborSouthVer
+                && readNeighborBorderVersion(world, chunkX - 1, chunkY, EDGE_E) == cachedNeighborWestVer;
+    }
+
+    private void captureNeighborBorderVersions(WorldGrid world) {
+        this.cachedNeighborNorthVer = readNeighborBorderVersion(world, chunkX, chunkY - 1, EDGE_S);
+        this.cachedNeighborEastVer = readNeighborBorderVersion(world, chunkX + 1, chunkY, EDGE_W);
+        this.cachedNeighborSouthVer = readNeighborBorderVersion(world, chunkX, chunkY + 1, EDGE_N);
+        this.cachedNeighborWestVer = readNeighborBorderVersion(world, chunkX - 1, chunkY, EDGE_E);
+    }
+
+    private static long readNeighborBorderVersion(WorldGrid world, int nx, int ny, int neighborEdgeDir) {
+        if (world == null) {
+            return 0L;
+        }
+        Chunk neighbor = world.peekLoadedChunk(nx, ny);
+        return neighbor != null ? neighbor.getBorderEdgeVersion(neighborEdgeDir) : 0L;
+    }
+
     public void prepareRenderCache(Autotiler autotiler, WorldGrid world) {
         if (autotiler == null) {
             return;
         }
-        if (!renderCacheDirty && cachedAutotiler == autotiler && cachedWorld == world) {
+        if (!renderCacheDirty && cachedAutotiler == autotiler && cachedWorld == world
+                && areNeighborBordersCurrent(world)) {
             return;
         }
 
@@ -364,6 +434,7 @@ public class ChunkImpl implements Chunk {
         this.hasAnyCachedTransitions = anyTransitions;
         this.cachedAutotiler = autotiler;
         this.cachedWorld = world;
+        captureNeighborBorderVersions(world);
         this.renderCacheDirty = false;
     }
 
@@ -372,7 +443,8 @@ public class ChunkImpl implements Chunk {
                 && cachedAutotiler != null
                 && cachedVariantFrames != null
                 && cachedTileTints != null
-                && cachedTransitionMasks != null;
+                && cachedTransitionMasks != null
+                && areNeighborBordersCurrent(cachedWorld);
     }
 
     public int getCachedVariantFrame(int lx, int ly) {

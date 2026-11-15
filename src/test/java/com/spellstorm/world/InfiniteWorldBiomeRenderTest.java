@@ -44,6 +44,11 @@ public class InfiniteWorldBiomeRenderTest {
         }
 
         @Override
+        public Chunk peekLoadedChunk(int cx, int cy) {
+            return chunks.get(ChunkKey.of(cx, cy));
+        }
+
+        @Override
         public TileType getTile(int tx, int ty) {
             int cx = ChunkKey.tileToChunkX(tx);
             int cy = ChunkKey.tileToChunkY(ty);
@@ -669,5 +674,254 @@ public class InfiniteWorldBiomeRenderTest {
             batch.dispose();
             tm.dispose();
         }
+    }
+
+    @Test
+    @DisplayName("RT-005: Neighbor border setLocalTile and applyDelta invalidate adjacent chunk transition cache")
+    public void testCrossChunkBorderCacheInvalidationOnNeighborSetLocalTileAndApplyDelta() {
+        TerrainGenerator gen = new TerrainGenerator(PRIMARY_SEED);
+        Autotiler tiler = new Autotiler(gen);
+        ChunkManagerImpl manager = new ChunkManagerImpl((cx, cy) -> new ChunkImpl(cx, cy), 64);
+        InfiniteWorld world = new InfiniteWorld(manager, null, tiler);
+
+        ChunkImpl left = (ChunkImpl) manager.getChunk(0, 0);
+        ChunkImpl right = (ChunkImpl) manager.getChunk(1, 0);
+
+        // Configure deterministic interior/border neighborhood around left(31, 10)
+        left.setLocalTile(31, 9, TileType.GRASS);
+        left.setLocalTile(31, 10, TileType.DIRT);
+        left.setLocalTile(31, 11, TileType.GRASS);
+        left.setLocalTile(30, 10, TileType.GRASS);
+        right.setLocalTile(0, 10, TileType.GRASS);
+
+        left.prepareRenderCache(tiler, world);
+        assertTrue(left.isRenderCacheReady());
+        assertEquals(15, left.getCachedGrassOverhangMask(31, 10));
+        assertEquals(0, left.getCachedShoreTransitionMask(31, 10));
+
+        // Mutate adjacent border tile via setLocalTile: must invalidate left's cache on next prepare/draw
+        right.setLocalTile(0, 10, TileType.WATER);
+        assertFalse(left.isRenderCacheReady(), "Editing neighbor seam tile must mark adjacent render cache stale");
+
+        left.prepareRenderCache(tiler, world);
+        assertTrue(left.isRenderCacheReady());
+        int expectedGrassMaskAfterWater = tiler.getGrassOverhangMask(left, 31, 10, world);
+        int expectedShoreMaskAfterWater = tiler.getShoreTransitionMask(left, 31, 10, world);
+        assertEquals(13, expectedGrassMaskAfterWater);
+        assertEquals(expectedGrassMaskAfterWater, left.getCachedGrassOverhangMask(31, 10));
+        assertEquals(expectedShoreMaskAfterWater, left.getCachedShoreTransitionMask(31, 10));
+
+        // Mutate back via Chunk.applyDelta on neighbor border tile
+        ChunkDelta delta = new ChunkDelta(right.getChunkKey());
+        delta.recordTileChange(0, 10, (byte) TileType.GRASS.getId());
+        right.applyDelta(delta);
+        assertFalse(left.isRenderCacheReady(), "Neighbor applyDelta on seam tile must invalidate adjacent render cache");
+
+        left.prepareRenderCache(tiler, world);
+        assertTrue(left.isRenderCacheReady());
+        assertEquals(15, left.getCachedGrassOverhangMask(31, 10));
+        assertEquals(0, left.getCachedShoreTransitionMask(31, 10));
+    }
+
+    @Test
+    @DisplayName("RT-005: All 4 cardinal edges and 4 chunk corners invalidate accurately across signed coordinates")
+    public void testAllCardinalEdgesAndCornersAcrossSignedChunkCoordinates() {
+        TerrainGenerator gen = new TerrainGenerator(PRIMARY_SEED);
+        Autotiler tiler = new Autotiler(gen);
+        ChunkManagerImpl manager = new ChunkManagerImpl((cx, cy) -> new ChunkImpl(cx, cy), 64);
+        InfiniteWorld world = new InfiniteWorld(manager, null, tiler);
+
+        // Signed boundary cluster centered on (-1, -1): E=(0,-1) and S=(-1,0) cross negative-to-zero seams
+        ChunkImpl center = (ChunkImpl) manager.getChunk(-1, -1);
+        ChunkImpl north = (ChunkImpl) manager.getChunk(-1, -2);
+        ChunkImpl east = (ChunkImpl) manager.getChunk(0, -1);
+        ChunkImpl south = (ChunkImpl) manager.getChunk(-1, 0);
+        ChunkImpl west = (ChunkImpl) manager.getChunk(-2, -1);
+
+        // Fill center with DIRT at top-left/top-right/edges and WATER at bottom-left/bottom-right/edge midpoints
+        for (int ly = 0; ly < Chunk.CHUNK_TILES; ly++) {
+            for (int lx = 0; lx < Chunk.CHUNK_TILES; lx++) {
+                center.setLocalTile(lx, ly, TileType.GRASS);
+            }
+        }
+        // Test cardinal midpoints + corners with both DIRT (grass overhang) and WATER (shore transition)
+        int[][] probedLocalTiles = new int[][]{
+                {15, 0},  // N edge mid (DIRT)
+                {31, 15}, // E edge mid (DIRT)
+                {15, 31}, // S edge mid (WATER)
+                {0, 15},  // W edge mid (WATER)
+                {0, 0},   // NW corner (DIRT)
+                {31, 0},  // NE corner (DIRT)
+                {31, 31}, // SE corner (WATER)
+                {0, 31}   // SW corner (WATER)
+        };
+        center.setLocalTile(15, 0, TileType.DIRT);
+        center.setLocalTile(31, 15, TileType.DIRT);
+        center.setLocalTile(15, 31, TileType.WATER);
+        center.setLocalTile(0, 15, TileType.WATER);
+        center.setLocalTile(0, 0, TileType.DIRT);
+        center.setLocalTile(31, 0, TileType.DIRT);
+        center.setLocalTile(31, 31, TileType.WATER);
+        center.setLocalTile(0, 31, TileType.WATER);
+
+        // Initialize neighbor seam tiles to GRASS so initial masks are non-zero across all edges/corners
+        for (int i = 0; i < Chunk.CHUNK_TILES; i++) {
+            north.setLocalTile(i, 31, TileType.GRASS);
+            east.setLocalTile(0, i, TileType.GRASS);
+            south.setLocalTile(i, 0, TileType.GRASS);
+            west.setLocalTile(31, i, TileType.GRASS);
+        }
+
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // Step 1: N midpoint via setLocalTile (STONE removes N overhang bit)
+        north.setLocalTile(15, 31, TileType.STONE);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // Step 2: E midpoint via applyDelta (WATER removes E grass bit and sets shore if applicable)
+        ChunkDelta eDelta = new ChunkDelta(east.getChunkKey());
+        eDelta.recordTileChange(0, 15, (byte) TileType.WATER.getId());
+        east.applyDelta(eDelta);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // Step 3: S midpoint (WATER tile in center) toggles neighbor shore transition when S flips GRASS -> WATER -> GRASS
+        south.setLocalTile(15, 0, TileType.WATER);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+        south.setLocalTile(15, 0, TileType.GRASS);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // Step 4: W midpoint via applyDelta (GRASS -> DIRT affects WATER shore transition on center(0,15))
+        ChunkDelta wDelta = new ChunkDelta(west.getChunkKey());
+        wDelta.recordTileChange(31, 15, (byte) TileType.DIRT.getId());
+        west.applyDelta(wDelta);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // Step 5: Corners — mutate each corner's TWO touching cardinal neighbors independently
+        // NW corner (0,0): N neighbor (-1,-2).local(0,31), W neighbor (-2,-1).local(31,0)
+        north.setLocalTile(0, 31, TileType.STONE);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+        west.setLocalTile(31, 0, TileType.WATER);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // NE corner (31,0): N neighbor (-1,-2).local(31,31), E neighbor (0,-1).local(0,0)
+        north.setLocalTile(31, 31, TileType.WATER);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+        east.setLocalTile(0, 0, TileType.STONE);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // SE corner (31,31) [WATER]: E neighbor (0,-1).local(0,31), S neighbor (-1,0).local(31,0)
+        east.setLocalTile(0, 31, TileType.WATER);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+        ChunkDelta seSouthDelta = new ChunkDelta(south.getChunkKey());
+        seSouthDelta.recordTileChange(31, 0, (byte) TileType.WATER.getId());
+        south.applyDelta(seSouthDelta);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+
+        // SW corner (0,31) [WATER]: S neighbor (-1,0).local(0,0), W neighbor (-2,-1).local(31,31)
+        south.setLocalTile(0, 0, TileType.STONE);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+        ChunkDelta swWestDelta = new ChunkDelta(west.getChunkKey());
+        swWestDelta.recordTileChange(31, 31, (byte) TileType.WATER.getId());
+        west.applyDelta(swWestDelta);
+        center.prepareRenderCache(tiler, world);
+        assertAllProbedMasksMatch(center, tiler, world, probedLocalTiles);
+    }
+
+    private static void assertAllProbedMasksMatch(ChunkImpl chunk, Autotiler tiler, WorldGrid world, int[][] coords) {
+        for (int[] xy : coords) {
+            int lx = xy[0];
+            int ly = xy[1];
+            assertEquals(tiler.getGrassOverhangMask(chunk, lx, ly, world),
+                    chunk.getCachedGrassOverhangMask(lx, ly),
+                    "Grass overhang cache mismatch at (" + chunk.getChunkX() + "," + chunk.getChunkY() + ") local(" + lx + "," + ly + ")");
+            assertEquals(tiler.getShoreTransitionMask(chunk, lx, ly, world),
+                    chunk.getCachedShoreTransitionMask(lx, ly),
+                    "Shore transition cache mismatch at (" + chunk.getChunkX() + "," + chunk.getChunkY() + ") local(" + lx + "," + ly + ")");
+        }
+    }
+
+    @Test
+    @DisplayName("RT-005: Unloaded-then-loaded neighbor and LRU eviction/reload with ChunkDelta refresh border cache")
+    public void testUnloadedThenLoadedNeighborAndLruEvictionReloadUpdatesBorderCache() {
+        TerrainGenerator gen = new TerrainGenerator(PRIMARY_SEED);
+        Autotiler tiler = new Autotiler(gen);
+
+        // Part A: Unloaded neighbor later added to ClusterWorldGrid with different border tile than generator default
+        ClusterWorldGrid cluster = new ClusterWorldGrid();
+        ChunkImpl center = new ChunkImpl(0, 0);
+        gen.generateChunk(0, 0, center);
+        center.setLocalTile(31, 10, TileType.DIRT);
+        cluster.addChunk(center);
+
+        // Cache when East chunk (1,0) is unloaded (Autotiler falls back to TerrainGenerator sampleTileType)
+        center.prepareRenderCache(tiler, cluster);
+        int maskWithUnloadedEast = center.getCachedGrassOverhangMask(31, 10);
+
+        // Now load East chunk (1,0) with (0,10) forced to the opposite overhang state (GRASS vs WATER)
+        TileType generatorEastSample = gen.sampleTileType(32, 10);
+        TileType overrideEast = (generatorEastSample == TileType.GRASS) ? TileType.WATER : TileType.GRASS;
+        ChunkImpl east = new ChunkImpl(1, 0);
+        gen.generateChunk(1, 0, east);
+        east.setLocalTile(0, 10, overrideEast);
+        cluster.addChunk(east);
+
+        assertFalse(center.isRenderCacheReady(), "Loading a missing border neighbor must invalidate center cache");
+        center.prepareRenderCache(tiler, cluster);
+        int maskAfterEastLoaded = center.getCachedGrassOverhangMask(31, 10);
+        assertNotEquals(maskWithUnloadedEast, maskAfterEastLoaded,
+                "Center edge mask must change once loaded neighbor differs from unloaded fallback");
+        assertEquals(tiler.getGrassOverhangMask(center, 31, 10, cluster), maskAfterEastLoaded);
+
+        // Part B: LRU eviction & reload of neighbor while center chunk stays resident in ChunkManagerImpl cache
+        ChunkManagerImpl manager = new ChunkManagerImpl((cx, cy) -> new ChunkImpl(cx, cy), 32);
+        InfiniteWorld world = new InfiniteWorld(manager, null, tiler);
+        ChunkImpl residentLeft = (ChunkImpl) manager.getChunk(0, 0);
+        ChunkImpl evictableRight = (ChunkImpl) manager.getChunk(1, 0);
+        residentLeft.setLocalTile(31, 10, TileType.DIRT);
+        residentLeft.setLocalTile(31, 9, TileType.GRASS);
+        residentLeft.setLocalTile(31, 11, TileType.GRASS);
+        residentLeft.setLocalTile(30, 10, TileType.GRASS);
+        evictableRight.setLocalTile(0, 10, TileType.GRASS);
+
+        residentLeft.prepareRenderCache(tiler, world);
+        assertEquals(15, residentLeft.getCachedGrassOverhangMask(31, 10));
+
+        // Save persistent delta for right(1,0) modifying seam tile (0,10) -> WATER, then evict right while keeping left resident
+        ChunkDelta persistedRightDelta = new ChunkDelta(ChunkKey.of(1, 0));
+        persistedRightDelta.recordTileChange(0, 10, (byte) TileType.WATER.getId());
+        manager.saveDelta(persistedRightDelta);
+
+        for (int i = 100; i < 140; i++) {
+            manager.getChunk(i, 100);
+        }
+        // Center simulation radius at chunk (-1, 0) so cx in [-2..0] stays protected (including left(0,0))
+        // while (1,0) falls outside the active zone and is evicted by pruneInactiveChunks()
+        manager.updateStreaming(new Vector2D(-512.0f, 512.0f), null);
+        assertNull(manager.peekLoadedChunk(1, 0), "Neighbor chunk (1,0) must have been evicted by LRU capacity");
+        assertSame(residentLeft, manager.peekLoadedChunk(0, 0), "Left chunk (0,0) must remain the same resident instance");
+
+        // Reload right chunk (1,0) — ChunkManagerImpl reapplies persistedRightDelta automatically
+        ChunkImpl reloadedRight = (ChunkImpl) manager.getChunk(1, 0);
+        assertEquals(TileType.WATER, reloadedRight.getLocalTile(0, 10));
+        assertFalse(residentLeft.isRenderCacheReady(),
+                "Resident left chunk cache must invalidate after neighbor eviction + delta reload");
+
+        residentLeft.prepareRenderCache(tiler, world);
+        assertEquals(13, residentLeft.getCachedGrassOverhangMask(31, 10));
+        assertEquals(tiler.getGrassOverhangMask(residentLeft, 31, 10, world),
+                residentLeft.getCachedGrassOverhangMask(31, 10));
     }
 }

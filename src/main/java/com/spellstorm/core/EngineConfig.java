@@ -53,6 +53,7 @@ public class EngineConfig {
     private final float quitAfterSeconds;
     private final String screenshotPath;
     private final float screenshotAtSeconds;
+    private final boolean tracePacing;
 
     public EngineConfig() {
         this(new Builder());
@@ -73,6 +74,7 @@ public class EngineConfig {
         this.quitAfterSeconds = builder.quitAfterSeconds;
         this.screenshotPath = builder.screenshotPath;
         this.screenshotAtSeconds = builder.screenshotAtSeconds;
+        this.tracePacing = builder.tracePacing;
     }
 
     public static EngineConfig fromArgs(String[] args) {
@@ -85,6 +87,7 @@ public class EngineConfig {
                 case "--headless" -> builder.headless(true);
                 case "--autoplay" -> builder.autoplay(true);
                 case "--debug" -> builder.debugMode(true);
+                case "--trace-pacing" -> builder.tracePacing(true);
                 case "--mode" -> {
                     if (i + 1 < args.length) {
                         builder.mode(args[++i]);
@@ -215,6 +218,7 @@ public class EngineConfig {
     public float getQuitAfterSeconds() { return quitAfterSeconds; }
     public String getScreenshotPath() { return screenshotPath; }
     public float getScreenshotAtSeconds() { return screenshotAtSeconds; }
+    public boolean isTracePacing() { return tracePacing; }
 
     public static class Builder {
         private String mode = MODE_INFINITE;
@@ -231,6 +235,7 @@ public class EngineConfig {
         private float quitAfterSeconds = -1f;
         private String screenshotPath = null;
         private float screenshotAtSeconds = -1f;
+        private boolean tracePacing = false;
 
         public Builder windowSize(int width, int height) { this.windowWidth = width; this.windowHeight = height; return this; }
         public Builder windowWidth(int width) { this.windowWidth = width; return this; }
@@ -279,6 +284,7 @@ public class EngineConfig {
         public Builder quitAfterSeconds(float v) { this.quitAfterSeconds = v; return this; }
         public Builder screenshotPath(String v) { this.screenshotPath = v; return this; }
         public Builder screenshotAtSeconds(float v) { this.screenshotAtSeconds = v; return this; }
+        public Builder tracePacing(boolean v) { this.tracePacing = v; return this; }
 
         public EngineConfig build() { return new EngineConfig(this); }
     }
