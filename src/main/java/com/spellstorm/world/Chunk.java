@@ -44,5 +44,18 @@ public interface Chunk {
 
     void draw(SpriteBatch batch, TextureManager textureManager, float worldOriginX, float worldOriginY, float elapsed);
 
+    default BiomeType getLocalBiome(int lx, int ly) {
+        return null;
+    }
+
+    default void setLocalBiome(int lx, int ly, BiomeType biome) {
+    }
+
+    default void draw(SpriteBatch batch, TextureManager textureManager,
+                      float worldOriginX, float worldOriginY, float elapsed,
+                      Autotiler autotiler, WorldGrid world) {
+        draw(batch, textureManager, worldOriginX, worldOriginY, elapsed);
+    }
+
     void applyDelta(ChunkDelta delta);
 }

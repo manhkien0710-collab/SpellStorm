@@ -44,6 +44,7 @@ public class ChunkManagerImpl implements ChunkManager {
         }
     }
 
+    private final TerrainGenerator terrainGenerator;
     private final BiFunction<Integer, Integer, Chunk> chunkGenerator;
     private final LongMap<CacheEntry> cache;
     private final LongMap<ChunkDelta> deltaStore;
@@ -77,11 +78,20 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     public ChunkManagerImpl(long seed, int capacity) {
-        this((cx, cy) -> {
+        this(new TerrainGenerator(seed), capacity, true);
+    }
+
+    private ChunkManagerImpl(TerrainGenerator sharedGenerator, int capacity, boolean internalMarker) {
+        this.terrainGenerator = Objects.requireNonNull(sharedGenerator, "TerrainGenerator cannot be null");
+        this.chunkGenerator = (cx, cy) -> {
             ChunkImpl c = new ChunkImpl(cx, cy);
-            new TerrainGenerator(seed).generateChunk(cx, cy, c);
+            this.terrainGenerator.generateChunk(cx, cy, c);
             return c;
-        }, capacity);
+        };
+        this.cacheCapacity = Math.max(MIN_CACHE_CAPACITY, Math.min(capacity, MAX_CACHE_CAPACITY));
+        this.cache = new LongMap<>(this.cacheCapacity * 2);
+        this.deltaStore = new LongMap<>();
+        this.entryPool = new ArrayList<>(this.cacheCapacity + 16);
     }
 
     public ChunkManagerImpl(BiFunction<Integer, Integer, Chunk> chunkGenerator) {
@@ -89,11 +99,16 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     public ChunkManagerImpl(BiFunction<Integer, Integer, Chunk> chunkGenerator, int capacity) {
+        this.terrainGenerator = null;
         this.chunkGenerator = Objects.requireNonNull(chunkGenerator, "Chunk generator cannot be null");
         this.cacheCapacity = Math.max(MIN_CACHE_CAPACITY, Math.min(capacity, MAX_CACHE_CAPACITY));
         this.cache = new LongMap<>(this.cacheCapacity * 2);
         this.deltaStore = new LongMap<>();
         this.entryPool = new ArrayList<>(this.cacheCapacity + 16);
+    }
+
+    public TerrainGenerator getTerrainGenerator() {
+        return terrainGenerator;
     }
 
     @Override

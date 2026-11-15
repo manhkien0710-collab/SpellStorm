@@ -1,6 +1,7 @@
 package com.spellstorm.world;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.spellstorm.assets.TextureManager;
@@ -123,6 +124,40 @@ public class Autotiler {
         return TileMap.selectTerrainVariantFrame(type, tx, ty);
     }
 
+    /**
+     * Selects a deterministic biome-weighted {@link CompleteSheetId#TERRAIN_VARIANTS} frame index
+     * ({@code 0..7}) or {@code -1} for the canonical base tile at global coordinates {@code (gx, gy)}.
+     */
+    public int selectVariantFrame(TileType type, int gx, int gy) {
+        return terrainGenerator.selectVariantFrame(type, gx, gy);
+    }
+
+    /**
+     * Computes the packed RGBA8888 ground tint for {@code type} at global coordinates {@code (gx, gy)}.
+     */
+    public int computeTileTintRgba8888(TileType type, int gx, int gy) {
+        return BiomeVisualProfile.computePackedTileTint(
+                terrainGenerator.getBiomeClassifier(), gx, gy, type);
+    }
+
+    /**
+     * Computes the packed RGBA8888 tint for a grass overhang fringe sourced from an adjacent
+     * {@link TileType#GRASS} tile at {@code (neighborGrassGx, neighborGrassGy)}.
+     */
+    public int computeGrassOverhangTintRgba8888(int neighborGrassGx, int neighborGrassGy) {
+        return BiomeVisualProfile.computePackedOverhangTint(
+                terrainGenerator.getBiomeClassifier(), neighborGrassGx, neighborGrassGy);
+    }
+
+    /**
+     * Computes the packed RGBA8888 tint for a shoreline fringe sourced from an adjacent
+     * land tile at {@code (neighborLandGx, neighborLandGy)}.
+     */
+    public int computeShoreTintRgba8888(int neighborLandGx, int neighborLandGy) {
+        return BiomeVisualProfile.computePackedShoreTint(
+                terrainGenerator.getBiomeClassifier(), neighborLandGx, neighborLandGy);
+    }
+
     public void drawTileTransitions(SpriteBatch batch, TextureManager textureManager,
                                     int grassMask, int shoreMask, float drawX, float drawY) {
         if (batch == null || textureManager == null || Gdx.gl == null) return;
@@ -131,6 +166,112 @@ public class Autotiler {
         }
         if (shoreMask != 0) {
             drawTransitionMask(batch, textureManager, shoreMask, 4, drawX, drawY);
+        }
+    }
+
+    /**
+     * Draws grass overhang and shoreline transition fringes tinted per-edge by the adjacent
+     * grass or land tile's blended biome tint, restoring {@link Color#WHITE} before returning.
+     */
+    public void drawTileTransitionsTinted(SpriteBatch batch, TextureManager textureManager,
+                                          int grassMask, int shoreMask,
+                                          float drawX, float drawY, int gx, int gy) {
+        if (batch == null || textureManager == null || Gdx.gl == null) {
+            return;
+        }
+        if ((grassMask == 0 && shoreMask == 0)
+                || !textureManager.hasExtendedSheet(CompleteSheetId.TERRAIN_TRANSITIONS)) {
+            batch.setColor(Color.WHITE);
+            return;
+        }
+
+        int grassN = ((grassMask & DIR_N) != 0) ? computeGrassOverhangTintRgba8888(gx, gy - 1) : BiomeVisualProfile.WHITE_RGBA8888;
+        int grassE = ((grassMask & DIR_E) != 0) ? computeGrassOverhangTintRgba8888(gx + 1, gy) : BiomeVisualProfile.WHITE_RGBA8888;
+        int grassS = ((grassMask & DIR_S) != 0) ? computeGrassOverhangTintRgba8888(gx, gy + 1) : BiomeVisualProfile.WHITE_RGBA8888;
+        int grassW = ((grassMask & DIR_W) != 0) ? computeGrassOverhangTintRgba8888(gx - 1, gy) : BiomeVisualProfile.WHITE_RGBA8888;
+
+        int shoreN = ((shoreMask & DIR_N) != 0) ? computeShoreTintRgba8888(gx, gy - 1) : BiomeVisualProfile.WHITE_RGBA8888;
+        int shoreE = ((shoreMask & DIR_E) != 0) ? computeShoreTintRgba8888(gx + 1, gy) : BiomeVisualProfile.WHITE_RGBA8888;
+        int shoreS = ((shoreMask & DIR_S) != 0) ? computeShoreTintRgba8888(gx, gy + 1) : BiomeVisualProfile.WHITE_RGBA8888;
+        int shoreW = ((shoreMask & DIR_W) != 0) ? computeShoreTintRgba8888(gx - 1, gy) : BiomeVisualProfile.WHITE_RGBA8888;
+
+        drawTileTransitionsTinted(batch, textureManager, grassMask, shoreMask, drawX, drawY,
+                grassN, grassE, grassS, grassW, shoreN, shoreE, shoreS, shoreW);
+    }
+
+    /**
+     * Zero-noise overload drawing biome-tinted grass overhangs and shoreline fringes from
+     * precomputed cardinal neighbor tints, restoring {@link Color#WHITE} before returning.
+     */
+    public void drawTileTransitionsTinted(SpriteBatch batch, TextureManager textureManager,
+                                          int grassMask, int shoreMask,
+                                          float drawX, float drawY,
+                                          int grassTintN, int grassTintE, int grassTintS, int grassTintW,
+                                          int shoreTintN, int shoreTintE, int shoreTintS, int shoreTintW) {
+        if (batch == null || textureManager == null || Gdx.gl == null) {
+            return;
+        }
+        if ((grassMask == 0 && shoreMask == 0)
+                || !textureManager.hasExtendedSheet(CompleteSheetId.TERRAIN_TRANSITIONS)) {
+            batch.setColor(Color.WHITE);
+            return;
+        }
+
+        int activeTint = 0;
+        try {
+            if (grassMask != 0) {
+                activeTint = drawTransitionMaskTinted(batch, textureManager, grassMask, 0, drawX, drawY,
+                        grassTintN, grassTintE, grassTintS, grassTintW, activeTint);
+            }
+            if (shoreMask != 0) {
+                drawTransitionMaskTinted(batch, textureManager, shoreMask, 4, drawX, drawY,
+                        shoreTintN, shoreTintE, shoreTintS, shoreTintW, activeTint);
+            }
+        } finally {
+            batch.setColor(Color.WHITE);
+        }
+    }
+
+    private static int drawTransitionMaskTinted(SpriteBatch batch, TextureManager textureManager,
+                                                int mask, int baseOffset, float drawX, float drawY,
+                                                int tintN, int tintE, int tintS, int tintW, int activeTint) {
+        for (int dir = 0; dir < 4; dir++) {
+            if ((mask & (1 << dir)) == 0) {
+                continue;
+            }
+            TextureRegion overlay = textureManager.getExtendedFrame(
+                    CompleteSheetId.TERRAIN_TRANSITIONS, baseOffset + dir);
+            if (overlay != null && overlay.getTexture() != null) {
+                int edgeTint = switch (dir) {
+                    case 0 -> tintN;
+                    case 1 -> tintE;
+                    case 2 -> tintS;
+                    default -> tintW;
+                };
+                if (edgeTint != activeTint) {
+                    applyBatchTint(batch, edgeTint);
+                    activeTint = edgeTint;
+                }
+                batch.draw(overlay.getTexture(), drawX, drawY, TileMap.TILE_SIZE, TileMap.TILE_SIZE,
+                        overlay.getRegionX(), overlay.getRegionY(),
+                        overlay.getRegionWidth(), overlay.getRegionHeight(),
+                        false, true);
+            }
+        }
+        return activeTint;
+    }
+
+    static void applyBatchTint(SpriteBatch batch, int rgba8888) {
+        if (rgba8888 == BiomeVisualProfile.WHITE_RGBA8888) {
+            batch.setColor(Color.WHITE);
+        } else {
+            float a = ((rgba8888 & 0xFF) == 0xFF) ? 1.0f : ((rgba8888 & 0xFF) / 255.0f);
+            batch.setColor(
+                    BiomeVisualProfile.unpackRed(rgba8888),
+                    BiomeVisualProfile.unpackGreen(rgba8888),
+                    BiomeVisualProfile.unpackBlue(rgba8888),
+                    a
+            );
         }
     }
 

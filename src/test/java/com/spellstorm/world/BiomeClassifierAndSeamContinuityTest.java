@@ -121,4 +121,139 @@ public class BiomeClassifierAndSeamContinuityTest {
         assertEquals(b1, b1Rev, "Biome classification at (15, 15) must be order-invariant");
         assertEquals(b2, b2Rev, "Biome classification at (45, 45) must be order-invariant");
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, 0, 1, 0",
+        "-1, 0, 0, 0",
+        "-5, -5, -4, -5",
+        "-3125, 3125, -3124, 3125" // Around gx = -100_000, gy = 100_000
+    })
+    @DisplayName("Phase D.1 East-West seam continuity (lx=31 -> lx=0): Smooth biome weights and packed tints")
+    public void testEastWestVisualTintAndWeightSeamContinuity(int cx1, int cy1, int cx2, int cy2) {
+        long worldSeed = 777123456L;
+        BiomeClassifier classifier = new BiomeClassifier(worldSeed);
+        float[] w1 = new float[BiomeVisualProfile.BIOME_COUNT];
+        float[] w2 = new float[BiomeVisualProfile.BIOME_COUNT];
+
+        for (int ly = 0; ly < 32; ly++) {
+            int gx1 = cx1 * 32 + 31;
+            int gy1 = cy1 * 32 + ly;
+            int gx2 = cx2 * 32 + 0;
+            int gy2 = cy2 * 32 + ly;
+
+            classifier.getBiomeWeights(gx1, gy1, w1);
+            classifier.getBiomeWeights(gx2, gy2, w2);
+
+            float weightDiffSum = 0.0f;
+            for (int i = 0; i < BiomeVisualProfile.BIOME_COUNT; i++) {
+                weightDiffSum += Math.abs(w2[i] - w1[i]);
+            }
+            assertTrue(weightDiffSum < 0.30f,
+                    "Biome weights must transition smoothly across E-W chunk seam (diffSum=" + weightDiffSum + ")");
+
+            for (TileType type : new TileType[]{TileType.GRASS, TileType.DIRT, TileType.SAND, TileType.STONE}) {
+                int tint1 = BiomeVisualProfile.computePackedTileTint(classifier, gx1, gy1, type);
+                int tint2 = BiomeVisualProfile.computePackedTileTint(classifier, gx2, gy2, type);
+                assertChannelDeltaSmall(tint1, tint2, 0.06f, type + " E-W seam (" + gx1 + "," + gy1 + ")->(" + gx2 + "," + gy2 + ")");
+            }
+            int overhang1 = BiomeVisualProfile.computePackedOverhangTint(classifier, gx1, gy1);
+            int overhang2 = BiomeVisualProfile.computePackedOverhangTint(classifier, gx2, gy2);
+            assertChannelDeltaSmall(overhang1, overhang2, 0.06f, "Overhang E-W seam");
+
+            int shore1 = BiomeVisualProfile.computePackedShoreTint(classifier, gx1, gy1);
+            int shore2 = BiomeVisualProfile.computePackedShoreTint(classifier, gx2, gy2);
+            assertChannelDeltaSmall(shore1, shore2, 0.06f, "Shore E-W seam");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, -1, 0, 0",
+        "3, -2, 3, -1",
+        "-3125, -3125, -3125, -3124",
+        "3124, 3124, 3124, 3125"
+    })
+    @DisplayName("Phase D.1 North-South seam continuity (ly=31 -> ly=0): Smooth biome weights and packed tints")
+    public void testNorthSouthVisualTintAndWeightSeamContinuity(int cx1, int cy1, int cx2, int cy2) {
+        long worldSeed = 888234567L;
+        BiomeClassifier classifier = new BiomeClassifier(worldSeed);
+        float[] w1 = new float[BiomeVisualProfile.BIOME_COUNT];
+        float[] w2 = new float[BiomeVisualProfile.BIOME_COUNT];
+
+        for (int lx = 0; lx < 32; lx++) {
+            int gx1 = cx1 * 32 + lx;
+            int gy1 = cy1 * 32 + 31;
+            int gx2 = cx2 * 32 + lx;
+            int gy2 = cy2 * 32 + 0;
+
+            classifier.getBiomeWeights(gx1, gy1, w1);
+            classifier.getBiomeWeights(gx2, gy2, w2);
+
+            float weightDiffSum = 0.0f;
+            for (int i = 0; i < BiomeVisualProfile.BIOME_COUNT; i++) {
+                weightDiffSum += Math.abs(w2[i] - w1[i]);
+            }
+            assertTrue(weightDiffSum < 0.30f,
+                    "Biome weights must transition smoothly across N-S chunk seam (diffSum=" + weightDiffSum + ")");
+
+            for (TileType type : new TileType[]{TileType.GRASS, TileType.DIRT, TileType.SAND, TileType.STONE}) {
+                int tint1 = BiomeVisualProfile.computePackedTileTint(classifier, gx1, gy1, type);
+                int tint2 = BiomeVisualProfile.computePackedTileTint(classifier, gx2, gy2, type);
+                assertChannelDeltaSmall(tint1, tint2, 0.06f, type + " N-S seam (" + gx1 + "," + gy1 + ")->(" + gx2 + "," + gy2 + ")");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Phase D.1 Extreme coordinate & variant order-independence across [-100_000..100_000]")
+    public void testExtremeCoordinatesAndOrderIndependence() {
+        long seed = 42424242L;
+        TerrainGenerator genForward = new TerrainGenerator(seed);
+        TerrainGenerator genReverse = new TerrainGenerator(seed);
+
+        int[] coords = {-100_000, -32_769, -1025, -32, -1, 0, 1, 31, 32, 1024, 32_768, 100_000};
+        int[][] points = new int[coords.length * coords.length][2];
+        int idx = 0;
+        for (int gx : coords) {
+            for (int gy : coords) {
+                points[idx][0] = gx;
+                points[idx][1] = gy;
+                idx++;
+            }
+        }
+
+        int[] forwardTints = new int[points.length];
+        int[] forwardVariants = new int[points.length];
+        TileType[] forwardTiles = new TileType[points.length];
+        for (int i = 0; i < points.length; i++) {
+            int gx = points[i][0];
+            int gy = points[i][1];
+            forwardTiles[i] = genForward.sampleTileType(gx, gy);
+            forwardTints[i] = BiomeVisualProfile.computePackedTileTint(
+                    genForward.getBiomeClassifier(), gx, gy, forwardTiles[i]);
+            forwardVariants[i] = genForward.selectVariantFrame(forwardTiles[i], gx, gy);
+        }
+
+        for (int i = points.length - 1; i >= 0; i--) {
+            int gx = points[i][0];
+            int gy = points[i][1];
+            TileType revTile = genReverse.sampleTileType(gx, gy);
+            int revTint = BiomeVisualProfile.computePackedTileTint(
+                    genReverse.getBiomeClassifier(), gx, gy, revTile);
+            int revVariant = genReverse.selectVariantFrame(revTile, gx, gy);
+
+            assertEquals(forwardTiles[i], revTile, "TileType must be order-independent at (" + gx + "," + gy + ")");
+            assertEquals(forwardTints[i], revTint, "Packed tint must be order-independent at (" + gx + "," + gy + ")");
+            assertEquals(forwardVariants[i], revVariant, "Variant frame must be order-independent at (" + gx + "," + gy + ")");
+        }
+    }
+
+    private static void assertChannelDeltaSmall(int rgba1, int rgba2, float maxDelta, String context) {
+        float dr = Math.abs(BiomeVisualProfile.unpackRed(rgba2) - BiomeVisualProfile.unpackRed(rgba1));
+        float dg = Math.abs(BiomeVisualProfile.unpackGreen(rgba2) - BiomeVisualProfile.unpackGreen(rgba1));
+        float db = Math.abs(BiomeVisualProfile.unpackBlue(rgba2) - BiomeVisualProfile.unpackBlue(rgba1));
+        assertTrue(dr <= maxDelta && dg <= maxDelta && db <= maxDelta,
+                context + " channel jump too large: dr=" + dr + ", dg=" + dg + ", db=" + db);
+    }
 }

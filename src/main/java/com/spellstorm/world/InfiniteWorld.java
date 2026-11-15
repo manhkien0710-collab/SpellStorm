@@ -1,5 +1,6 @@
 package com.spellstorm.world;
 
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
 import com.spellstorm.assets.TextureManager;
@@ -32,6 +33,7 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
 
     private final ChunkManager chunkManager;
     private final FloatingOriginManager originManager;
+    private final Autotiler autotiler;
 
     // Zero-allocation rendering cache for visible obstacles in world-local coordinates
     private final List<Obstacle> cachedVisibleObstacles = new ArrayList<>(256);
@@ -42,12 +44,24 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     }
 
     public InfiniteWorld(ChunkManager chunkManager, FloatingOriginManager originManager) {
+        this(chunkManager, originManager, deriveAutotiler(chunkManager));
+    }
+
+    public InfiniteWorld(ChunkManager chunkManager, FloatingOriginManager originManager, Autotiler autotiler) {
         this.chunkManager = Objects.requireNonNull(chunkManager, "ChunkManager cannot be null");
         this.originManager = originManager;
+        this.autotiler = autotiler;
         if (originManager != null) {
             originManager.registerListener(this);
             originManager.registerListener(chunkManager);
         }
+    }
+
+    private static Autotiler deriveAutotiler(ChunkManager chunkManager) {
+        if (chunkManager instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null) {
+            return new Autotiler(cmi.getTerrainGenerator());
+        }
+        return null;
     }
 
     public ChunkManager getChunkManager() {
@@ -56,6 +70,10 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
 
     public FloatingOriginManager getOriginManager() {
         return originManager;
+    }
+
+    public Autotiler getAutotiler() {
+        return autotiler;
     }
 
     // =========================================================================
@@ -282,11 +300,15 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         long originX = chunkManager.getOriginShiftX();
         long originY = chunkManager.getOriginShiftY();
 
-        for (int i = 0; i < visibleChunks.size(); i++) {
-            Chunk chunk = visibleChunks.get(i);
-            float drawX = (float) (((long) chunk.getChunkX() * (long) Chunk.CHUNK_SIZE_PX) - originX);
-            float drawY = (float) (((long) chunk.getChunkY() * (long) Chunk.CHUNK_SIZE_PX) - originY);
-            chunk.draw(batch, textureManager, drawX, drawY, elapsed);
+        try {
+            for (int i = 0; i < visibleChunks.size(); i++) {
+                Chunk chunk = visibleChunks.get(i);
+                float drawX = (float) (((long) chunk.getChunkX() * (long) Chunk.CHUNK_SIZE_PX) - originX);
+                float drawY = (float) (((long) chunk.getChunkY() * (long) Chunk.CHUNK_SIZE_PX) - originY);
+                chunk.draw(batch, textureManager, drawX, drawY, elapsed, autotiler, this);
+            }
+        } finally {
+            batch.setColor(Color.WHITE);
         }
     }
 

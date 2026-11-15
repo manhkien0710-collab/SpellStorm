@@ -44,4 +44,12 @@ public class BiomeClassifier {
     public BiomeType getBiome(int gx, int gy) {
         return classify(getTemperature(gx, gy), getMoisture(gx, gy));
     }
+
+    public void getBiomeWeights(int gx, int gy, float[] weightsOut) {
+        BiomeVisualProfile.computeBiomeWeights(getTemperature(gx, gy), getMoisture(gx, gy), weightsOut);
+    }
+
+    public BiomeVisualProfile getVisualProfile(int gx, int gy) {
+        return BiomeVisualProfile.forBiome(getBiome(gx, gy));
+    }
 }

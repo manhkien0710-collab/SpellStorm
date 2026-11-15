@@ -86,6 +86,28 @@ Spell Storm is a dark-vibrant **3/4 Top-Down Fantasy Action RPG** rendered on a 
 - **World & Transitions**: `animations/water_sheet.png` (`128x32`, 4f), `animations/terrain_variants_sheet.png` (`256x32`, 8f), `animations/terrain_transitions_sheet.png` (`256x32`, 8f cardinal Grass N/E/S/W overhangs & Water Shore N/E/S/W fringes).
 - **Spells, Impacts, Gems & HUD Icons**: `vfx/spell_{ice,lightning,wind,earth}_sheet.png`, `vfx/projectile_{player,enemy}_sheet.png`, `vfx/vfx_{ice,lightning,wind,earth,arcane}_impact.png`, `animations/gems_anim_sheet.png`, `ui/hud_elements_sheet.png`, `ui/powerup_icons_sheet.png`.
 
+### Project Asset Skill Sources (Local, Read-Only)
+
+For new asset work, explicitly read the applicable skill before producing the
+asset; do not rely on automatic discovery across sibling repositories:
+
+- Pixel Art Studio: `/home/re4ler/Projects/SpellStorm/.agents/skills/pixel-art-studio/SKILL.md`
+- Pixelbolt Pixel Art: `/home/re4ler/Projects/SpellStorm/.agents/skills/pixelbolt-pixel-art/SKILL.md`
+
+These copies belong to the legacy reference checkout and must remain read-only.
+Resolve their scripts/references from their own skill directories, but save all
+new editable sources, recipes, native exports and previews in SpellStorm-Java.
+Do not write to the legacy checkout or the skill folders. For Phase D.1, prefer
+new editable sources under `assets/sources/phase_d1/` and preserve the existing
+palette, pixel density, frame/tile sizes and runtime atlas conventions.
+
+Use Pixel Art Studio for authored tiles/sprites/environment art and inspection;
+use Pixelbolt where its recipe/animation/VFX workflow is appropriate. New final
+art needs an editable source and visual QA at native size/integer zoom, including
+tile repetition/seams when relevant. Report the actual skill path, commands,
+sources, exports and checks used. Reusing existing assets without generation is
+valid and must not be described as new skill-generated art.
+
 ### External Art Skills (Not Vendored)
 Rather than vendoring third-party tool repositories inside Git, the build scripts under `assets/sources/` rely only on Python 3 + Pillow/NumPy and optionally integrate two external MIT-licensed toolchains:
 1. **Pixelbolt (`pixelbolt@0.16.0`)** — Used to compile/render `.fx.json` spell VFX recipes cleanly via Node.js:

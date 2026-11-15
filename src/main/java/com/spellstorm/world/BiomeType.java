@@ -43,4 +43,8 @@ public enum BiomeType {
     public float getTargetTemperature() {
         return targetTemperature;
     }
+
+    public BiomeVisualProfile getVisualProfile() {
+        return BiomeVisualProfile.forBiome(this);
+    }
 }

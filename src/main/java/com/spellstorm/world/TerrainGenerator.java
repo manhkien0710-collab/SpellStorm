@@ -100,6 +100,14 @@ public class TerrainGenerator {
         return biomeClassifier.getBiome(gx, gy);
     }
 
+    public BiomeVisualProfile getVisualProfile(int gx, int gy) {
+        return biomeClassifier.getVisualProfile(gx, gy);
+    }
+
+    public int selectVariantFrame(TileType type, int gx, int gy) {
+        return BiomeVisualProfile.selectVariantFrame(worldSeed, getBiome(gx, gy), type, gx, gy);
+    }
+
     /**
      * Pure O(1) deterministic evaluation of tile at global coordinates (gx, gy).
      */

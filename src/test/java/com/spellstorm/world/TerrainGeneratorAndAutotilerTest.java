@@ -1,13 +1,22 @@
 package com.spellstorm.world;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.spellstorm.HeadlessTestRunner;
+import com.spellstorm.assets.TextureManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -304,6 +313,120 @@ public class TerrainGeneratorAndAutotilerTest {
 
             System.out.printf("[Performance Benchmark] Average chunk generation time: %.3f ms\n", avgMs);
             assertTrue(avgMs < 2.0, "Average chunk generation time must be < 2.0 ms (was " + avgMs + " ms)");
+        }
+    }
+
+    @Nested
+    @DisplayName("Tier 5: Biome-Aware Autotiler Variant, Tint & Transition Helpers")
+    class BiomeAutotilerTests {
+
+        @Test
+        @DisplayName("5.1 Autotiler selectVariantFrame and tint helpers match BiomeVisualProfile across signed coords")
+        void testBiomeVariantAndTintHelpers() {
+            TerrainGenerator gen = new TerrainGenerator(TEST_SEED);
+            Autotiler autotiler = new Autotiler(gen);
+
+            int[] coords = {-100_000, -1025, -33, -1, 0, 1, 31, 32, 1024, 100_000};
+            for (int gx : coords) {
+                for (int gy : coords) {
+                    for (TileType type : TileType.values()) {
+                        assertEquals(gen.selectVariantFrame(type, gx, gy),
+                                autotiler.selectVariantFrame(type, gx, gy),
+                                "Variant frame mismatch at (" + gx + ", " + gy + ") for " + type);
+                        assertEquals(BiomeVisualProfile.computePackedTileTint(gen.getBiomeClassifier(), gx, gy, type),
+                                autotiler.computeTileTintRgba8888(type, gx, gy),
+                                "Tile tint mismatch at (" + gx + ", " + gy + ") for " + type);
+                    }
+                    assertEquals(BiomeVisualProfile.computePackedOverhangTint(gen.getBiomeClassifier(), gx, gy),
+                            autotiler.computeGrassOverhangTintRgba8888(gx, gy));
+                    assertEquals(BiomeVisualProfile.computePackedShoreTint(gen.getBiomeClassifier(), gx, gy),
+                            autotiler.computeShoreTintRgba8888(gx, gy));
+                }
+            }
+
+            assertEquals(BiomeVisualProfile.WHITE_RGBA8888, autotiler.computeTileTintRgba8888(TileType.WATER, -5, 10));
+            assertEquals(BiomeVisualProfile.WHITE_RGBA8888, autotiler.computeTileTintRgba8888(TileType.BRIDGE_H, 0, 0));
+            assertEquals(BiomeVisualProfile.WHITE_RGBA8888, autotiler.computeTileTintRgba8888(TileType.BRIDGE_V, 32, -32));
+        }
+
+        @Test
+        @DisplayName("5.2 drawTileTransitionsTinted applies neighbor biome tints and restores Color.WHITE")
+        void testDrawTileTransitionsTintedRestoresWhiteAndUsesNeighborTints() {
+            HeadlessTestRunner.init();
+            TextureManager tm = new TextureManager();
+            tm.loadSheet(TextureManager.CompleteSheetId.TERRAIN_TRANSITIONS);
+            assertTrue(tm.hasExtendedSheet(TextureManager.CompleteSheetId.TERRAIN_TRANSITIONS));
+
+            TerrainGenerator gen = new TerrainGenerator(TEST_SEED);
+            Autotiler autotiler = new Autotiler(gen);
+
+            List<Integer> recordedDrawRgba = new ArrayList<>();
+            SpriteBatch batch = createRecordingBatch(recordedDrawRgba);
+
+            try {
+                // Null safety
+                assertDoesNotThrow(() -> autotiler.drawTileTransitionsTinted(null, tm, Autotiler.DIR_N, 0, 0f, 0f, 0, 0));
+                assertDoesNotThrow(() -> autotiler.drawTileTransitionsTinted(batch, null, Autotiler.DIR_N, 0, 0f, 0f, 0, 0));
+
+                batch.setColor(Color.RED);
+                autotiler.drawTileTransitionsTinted(batch, tm,
+                        Autotiler.DIR_N | Autotiler.DIR_W, 0,
+                        0.0f, 0.0f, 0, 0);
+
+                assertEquals(2, recordedDrawRgba.size(), "Two grass overhang edges should be drawn");
+                assertEquals(autotiler.computeGrassOverhangTintRgba8888(0, -1), recordedDrawRgba.get(0));
+                assertEquals(autotiler.computeGrassOverhangTintRgba8888(-1, 0), recordedDrawRgba.get(1));
+                assertEquals(Color.WHITE, batch.getColor(), "Batch color must be restored to WHITE");
+
+                recordedDrawRgba.clear();
+                batch.setColor(Color.BLUE);
+                autotiler.drawTileTransitionsTinted(batch, tm,
+                        0, Autotiler.DIR_E | Autotiler.DIR_S,
+                        32.0f, 64.0f, -1, -1);
+
+                assertEquals(2, recordedDrawRgba.size(), "Two shore transition edges should be drawn");
+                assertEquals(autotiler.computeShoreTintRgba8888(0, -1), recordedDrawRgba.get(0));
+                assertEquals(autotiler.computeShoreTintRgba8888(-1, 0), recordedDrawRgba.get(1));
+                assertEquals(Color.WHITE, batch.getColor(), "Batch color must be restored to WHITE");
+            } finally {
+                batch.dispose();
+                tm.dispose();
+            }
+        }
+
+        private static SpriteBatch createRecordingBatch(List<Integer> recordedDrawRgba) {
+            GL20 prevGl = Gdx.gl;
+            GL20 prevGl20 = Gdx.gl20;
+            AtomicInteger bufIds = new AtomicInteger(1000);
+            GL20 bufferSafeGl = (GL20) Proxy.newProxyInstance(
+                    GL20.class.getClassLoader(),
+                    new Class<?>[]{GL20.class},
+                    (proxy, method, args) -> {
+                        if ("glGenBuffer".equals(method.getName())) {
+                            return bufIds.incrementAndGet();
+                        }
+                        return method.invoke(prevGl20, args);
+                    });
+            Gdx.gl = bufferSafeGl;
+            Gdx.gl20 = bufferSafeGl;
+            try {
+                return new SpriteBatch() {
+                    @Override
+                    public void draw(Texture texture, float x, float y, float width, float height,
+                                     int srcX, int srcY, int srcWidth, int srcHeight,
+                                     boolean flipX, boolean flipY) {
+                        Color c = getColor();
+                        int packed = (Math.round(c.r * 255.0f) << 24)
+                                | (Math.round(c.g * 255.0f) << 16)
+                                | (Math.round(c.b * 255.0f) << 8)
+                                | Math.round(c.a * 255.0f);
+                        recordedDrawRgba.add(packed);
+                    }
+                };
+            } finally {
+                Gdx.gl = prevGl;
+                Gdx.gl20 = prevGl20;
+            }
         }
     }
 }
