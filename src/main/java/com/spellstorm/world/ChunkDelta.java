@@ -253,6 +253,11 @@ public class ChunkDelta implements Serializable {
 
     public void recordObstacleRemovedById(long obstacleStableId) {
         ensureMutable();
+        if (schemaVersion < CURRENT_SCHEMA_VERSION) {
+            throw new UnsupportedOperationException(
+                    "Stable-ID tombstones are unsupported in legacy schemaVersion " + schemaVersion
+                            + "; use ChunkDelta.versioned(...)");
+        }
         if (obstacleStableId == Obstacle.NO_STABLE_ID) {
             throw new IllegalArgumentException("Cannot record tombstone for obstacle without stable identity");
         }

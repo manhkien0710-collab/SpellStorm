@@ -399,7 +399,7 @@ public class InfiniteWorldBiomeRenderTest {
         assertTrue(chunk.isRenderCacheReady());
 
         // 3. applyDelta tile modification invalidates cache and updates tint/masks on refresh
-        ChunkDelta delta = new ChunkDelta(chunk.getChunkKey());
+        ChunkDelta delta = ChunkDelta.versioned(chunk.getChunkKey(), PRIMARY_SEED);
         delta.recordTileChange(10, 10, (byte) TileType.WATER.getId());
         chunk.applyDelta(delta);
         assertFalse(chunk.isRenderCacheReady(), "applyDelta with tile changes must invalidate render cache");

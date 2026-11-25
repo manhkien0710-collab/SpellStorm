@@ -182,9 +182,9 @@ public class ObstacleSpatialQueryTest {
         float localX = firstObs.getPosition().x;
         float localY = firstObs.getPosition().y;
 
-        // Suppress first obstacle
-        ChunkDelta delta = new ChunkDelta(chunk.getChunkKey());
-        delta.recordObstacleRemoved(0);
+        // Suppress first obstacle via explicit F.1 versioned stable-ID tombstone
+        ChunkDelta delta = ChunkDelta.versioned(chunk.getChunkKey(), SEED);
+        delta.recordObstacleRemovedById(firstObs.getStableId());
         chunk.applyDelta(delta);
 
         assertEquals(initialCount - 1, chunk.getObstacleCount(),

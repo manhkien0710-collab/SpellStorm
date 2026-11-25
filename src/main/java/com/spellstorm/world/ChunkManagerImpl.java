@@ -447,65 +447,116 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     /**
-     * Replace semantics: validates {@code delta}, stores an immutable defensive snapshot (replacing any prior
-     * delta for that chunk, or clearing the entry if empty), and applies immediately to any resident chunk.
+     * Replace semantics: validates {@code delta}, stages replacement cleanly over a fresh procedural
+     * baseline before publishing atomically to both {@code deltaStore} and any resident chunk
+     * (including restoring baseline state when an empty snapshot replaces a dirty chunk).
      */
     @Override
     public ChunkDeltaResult saveDeltaWithResult(ChunkDelta delta) {
         if (delta == null) {
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Null delta ignored");
         }
-        ChunkDeltaResult validation = validateIncomingDelta(delta);
+        long key = delta.getChunkKey();
+        ChunkDelta existingStored = deltaStore.get(key);
+        CacheEntry residentEntry = cache.get(key);
+
+        if (delta.isEmpty() && !delta.isWorldIdentitySpecified()
+                && delta.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
+                && existingStored == null && residentEntry == null) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty unscoped delta ignored");
+        }
+
+        ChunkDeltaResult validation = validateIncomingDelta(delta, existingStored);
         if (validation != null) {
             return validation;
         }
+
+        int cx = ChunkKey.getX(key);
+        int cy = ChunkKey.getY(key);
         if (delta.isEmpty()) {
-            deltaStore.remove(delta.getChunkKey());
+            if (residentEntry != null) {
+                Chunk baseline = buildCleanBaselineChunk(cx, cy, residentEntry.chunk);
+                restoreToResident(residentEntry, baseline);
+            }
+            deltaStore.remove(key);
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null,
-                    "Empty snapshot clears unedited chunk entry cleanly");
+                    "Empty snapshot cleared stored delta and restored resident baseline");
         }
 
-        boolean adapted = (delta.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
-                && delta.hasLegacyIndexRemovals());
-        ChunkDelta toStore = adapted
+        boolean legacyProvenInput = (delta.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
+                && terrainGenerator != null);
+        ChunkDelta normalized = legacyProvenInput
                 ? adaptProvenPreLandmarkDelta(delta)
-                : ChunkDelta.frozenCopyOf(delta);
-        ChunkDelta frozen = toStore.toFrozenSnapshot();
+                : ChunkDelta.copyOf(delta);
+        if (normalized == null) {
+            ChunkDelta frozenOrig = ChunkDelta.frozenCopyOf(delta);
+            quarantinedDeltas.put(key, frozenOrig);
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, frozenOrig,
+                    "Legacy adaptation produced incompatible state; quarantined without modifying chunk");
+        }
+        ChunkDelta candidateSnapshot = normalized.toFrozenSnapshot();
 
-        deltaStore.put(delta.getChunkKey(), frozen);
-        applyToResidentIfLoaded(delta.getChunkKey(), frozen);
+        Chunk stagedChunk = buildCleanBaselineChunk(cx, cy, residentEntry != null ? residentEntry.chunk : null);
+        if (stagedChunk != null) {
+            ChunkDeltaResult applyRes = stagedChunk.applyDeltaWithResult(candidateSnapshot);
+            if (!applyRes.isAccepted()) {
+                if (applyRes.isQuarantined()) {
+                    quarantinedDeltas.put(key, ChunkDelta.frozenCopyOf(delta));
+                }
+                return applyRes;
+            }
+        }
 
-        ChunkDeltaResult.Status ok = adapted
+        deltaStore.put(key, candidateSnapshot);
+        if (residentEntry != null && stagedChunk != null) {
+            restoreToResident(residentEntry, stagedChunk);
+        }
+
+        ChunkDeltaResult.Status ok = legacyProvenInput
                 ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
                 : ChunkDeltaResult.Status.APPLIED;
-        return new ChunkDeltaResult(ok, frozen, adapted ? "Legacy pre-landmark delta adapted to stable IDs" : "Saved and applied");
+        return new ChunkDeltaResult(ok, candidateSnapshot,
+                legacyProvenInput ? "Legacy delta validated, adapted, and replaced atomically" : "Replaced and applied atomically");
     }
 
     /**
-     * Merge semantics: validates {@code patch}, merges tile modifications and stable ID tombstones onto any
-     * stored chunk delta (selectively overwriting pickups/entities only when snapshot fields are present),
-     * stores an immutable snapshot, and updates any resident chunk immediately.
+     * Merge semantics: validates {@code patch}, builds the merged snapshot off-live, verifies
+     * resident application before publishing, and atomically commits store and resident together.
      */
     @Override
     public ChunkDeltaResult mergeDelta(ChunkDelta patch) {
         if (patch == null) {
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Null patch ignored");
         }
-        ChunkDeltaResult validation = validateIncomingDelta(patch);
+        long key = patch.getChunkKey();
+        ChunkDelta existing = deltaStore.get(key);
+        CacheEntry residentEntry = cache.get(key);
+
+        if (patch.isEmpty() && !patch.isWorldIdentitySpecified()
+                && patch.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
+                && existing == null && residentEntry == null) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty patch ignored");
+        }
+
+        ChunkDeltaResult validation = validateIncomingDelta(patch, existing);
         if (validation != null) {
             return validation;
         }
         if (patch.isEmpty()) {
-            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, getDelta(patch.getChunkKey()),
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, getDelta(key),
                     "Empty patch leaves existing delta untouched");
         }
 
-        boolean adapted = (patch.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
-                && patch.hasLegacyIndexRemovals());
-        ChunkDelta normalizedPatch = adapted ? adaptProvenPreLandmarkDelta(patch) : ChunkDelta.copyOf(patch);
+        boolean legacyProvenInput = (patch.getSchemaVersion() == ChunkDelta.LEGACY_SCHEMA_VERSION
+                && terrainGenerator != null);
+        ChunkDelta normalizedPatch = legacyProvenInput ? adaptProvenPreLandmarkDelta(patch) : ChunkDelta.copyOf(patch);
+        if (normalizedPatch == null) {
+            ChunkDelta frozenOrig = ChunkDelta.frozenCopyOf(patch);
+            quarantinedDeltas.put(key, frozenOrig);
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, frozenOrig,
+                    "Legacy adaptation produced incompatible state; quarantined without modifying chunk");
+        }
 
-        long key = patch.getChunkKey();
-        ChunkDelta existing = deltaStore.get(key);
         ChunkDelta merged;
         if (existing == null) {
             merged = normalizedPatch;
@@ -533,20 +584,45 @@ public class ChunkManagerImpl implements ChunkManager {
         }
 
         if (merged.isEmpty()) {
-            deltaStore.remove(key);
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Merged delta is empty");
         }
 
-        ChunkDelta frozen = merged.toFrozenSnapshot();
-        deltaStore.put(key, frozen);
-        ChunkDeltaResult residentRes = applyToResidentIfLoaded(key, frozen);
-        if (residentRes != null && !residentRes.isAccepted()) {
-            return residentRes;
+        ChunkDelta frozenMerged = merged.toFrozenSnapshot();
+
+        // Pre-validate off-live before committing deltaStore OR live resident chunk
+        ChunkImpl stagedResidentCopy = null;
+        if (residentEntry != null && residentEntry.chunk instanceof ChunkImpl liveImpl) {
+            stagedResidentCopy = liveImpl.copySnapshot();
+            ChunkDeltaResult stageRes = stagedResidentCopy.applyDeltaWithResult(normalizedPatch);
+            if (!stageRes.isAccepted()) {
+                if (stageRes.isQuarantined()) {
+                    quarantinedDeltas.put(key, ChunkDelta.frozenCopyOf(patch));
+                }
+                return stageRes;
+            }
         }
-        ChunkDeltaResult.Status ok = adapted
+
+        deltaStore.put(key, frozenMerged);
+        if (residentEntry != null && residentEntry.chunk != null) {
+            if (stagedResidentCopy != null && residentEntry.chunk instanceof ChunkImpl liveImpl) {
+                liveImpl.restoreFrom(stagedResidentCopy);
+            } else {
+                ChunkDeltaResult fallbackRes = residentEntry.chunk.applyDeltaWithResult(normalizedPatch);
+                if (!fallbackRes.isAccepted()) {
+                    if (existing != null) {
+                        deltaStore.put(key, existing);
+                    } else {
+                        deltaStore.remove(key);
+                    }
+                    return fallbackRes;
+                }
+            }
+        }
+
+        ChunkDeltaResult.Status ok = legacyProvenInput
                 ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
                 : ChunkDeltaResult.Status.APPLIED;
-        return new ChunkDeltaResult(ok, frozen, "Merged and applied");
+        return new ChunkDeltaResult(ok, frozenMerged, "Merged and applied atomically");
     }
 
     @Override
@@ -650,15 +726,46 @@ public class ChunkManagerImpl implements ChunkManager {
         return base;
     }
 
-    private ChunkDeltaResult applyToResidentIfLoaded(long chunkKey, ChunkDelta snapshot) {
-        CacheEntry entry = cache.get(chunkKey);
-        if (entry != null && entry.chunk != null) {
-            return entry.chunk.applyDeltaWithResult(snapshot);
+    private Chunk buildCleanBaselineChunk(int cx, int cy, Chunk existingResident) {
+        if (terrainGenerator != null) {
+            ChunkImpl fresh = new ChunkImpl(cx, cy);
+            terrainGenerator.generateChunk(cx, cy, fresh);
+            return fresh;
+        }
+        Chunk generated = chunkGenerator.apply(cx, cy);
+        if (generated != null && generated != existingResident) {
+            return generated;
         }
         return null;
     }
 
-    private ChunkDeltaResult validateIncomingDelta(ChunkDelta delta) {
+    private void restoreToResident(CacheEntry entry, Chunk baselineWithDelta) {
+        if (entry == null || baselineWithDelta == null) {
+            return;
+        }
+        if (entry.chunk instanceof ChunkImpl liveImpl && baselineWithDelta instanceof ChunkImpl sourceImpl) {
+            liveImpl.restoreFrom(sourceImpl);
+            return;
+        }
+        Chunk oldChunk = entry.chunk;
+        entry.chunk = baselineWithDelta;
+        if (lastChunkKey == entry.key) {
+            lastChunk = baselineWithDelta;
+        }
+        replaceChunkReference(visibleChunks, oldChunk, baselineWithDelta);
+        replaceChunkReference(preloadedChunks, oldChunk, baselineWithDelta);
+        replaceChunkReference(activeSimulationChunks, oldChunk, baselineWithDelta);
+    }
+
+    private static void replaceChunkReference(List<Chunk> list, Chunk oldRef, Chunk newRef) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == oldRef) {
+                list.set(i, newRef);
+            }
+        }
+    }
+
+    private ChunkDeltaResult validateIncomingDelta(ChunkDelta delta, ChunkDelta existingStored) {
         int schema = delta.getSchemaVersion();
         if (schema < ChunkDelta.LEGACY_SCHEMA_VERSION || schema > ChunkDelta.CURRENT_SCHEMA_VERSION) {
             ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
@@ -669,10 +776,10 @@ public class ChunkManagerImpl implements ChunkManager {
         int cy = ChunkKey.getY(delta.getChunkKey());
 
         if (schema >= ChunkDelta.CURRENT_SCHEMA_VERSION) {
-            if (!delta.isWorldIdentitySpecified()) {
+            if (!delta.isWorldIdentitySpecified() || delta.hasLegacyIndexRemovals()) {
                 return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
                         ChunkDelta.frozenCopyOf(delta),
-                        "Versioned ChunkDelta requires worldSeed/version identity");
+                        "Versioned ChunkDelta requires worldSeed/version identity and forbids legacy index removals");
             }
             if (terrainGenerator != null) {
                 if (delta.getWorldSeed() != terrainGenerator.getWorldSeed()) {
@@ -692,34 +799,80 @@ public class ChunkManagerImpl implements ChunkManager {
                             "TemplateVersion mismatch: delta=" + delta.getTemplateVersion()
                                     + " world=" + AncientRuinsLandmarkPlanner.TEMPLATE_VERSION);
                 }
+            } else if (existingStored != null && existingStored.isWorldIdentitySpecified()) {
+                if (delta.getWorldSeed() != existingStored.getWorldSeed()) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Seed mismatch against stored snapshot: delta=" + delta.getWorldSeed()
+                                    + " stored=" + existingStored.getWorldSeed());
+                }
             }
         } else {
-            // Legacy schema v1 policy: forbid unverified raw index migrations on session persistence boundary
-            if (delta.hasLegacyIndexRemovals()) {
+            if (delta.hasObstacleIdRemovals()) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Legacy schema v1 cannot carry V2 stable-ID obstacle tombstones");
+            }
+
+            boolean seededContext = (terrainGenerator != null)
+                    || (existingStored != null && existingStored.isWorldIdentitySpecified());
+
+            if (seededContext) {
+                if (!delta.isWorldIdentitySpecified()) {
+                    ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
+                    quarantinedDeltas.put(delta.getChunkKey(), frozen);
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY, frozen,
+                            "Unspecified legacy delta lacks worldSeed/generationVersion provenance; quarantined");
+                }
+                long expectedSeed = (terrainGenerator != null)
+                        ? terrainGenerator.getWorldSeed()
+                        : existingStored.getWorldSeed();
+                int expectedGen = (terrainGenerator != null)
+                        ? TerrainGenerator.GENERATION_VERSION
+                        : existingStored.getGenerationVersion();
+
+                if (delta.getWorldSeed() != expectedSeed) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy seed mismatch: delta=" + delta.getWorldSeed() + " world=" + expectedSeed);
+                }
+                int legGen = delta.getGenerationVersion();
+                if (legGen == ChunkDelta.UNKNOWN_VERSION) {
+                    ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
+                    quarantinedDeltas.put(delta.getChunkKey(), frozen);
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY, frozen,
+                            "Legacy delta specifies UNKNOWN_VERSION (0); quarantined without adapting");
+                }
+                if (legGen != expectedGen) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy generationVersion mismatch: delta=" + legGen + " world=" + expectedGen);
+                }
                 if (delta.getLegacyProvenance() != ChunkDelta.LegacyProvenance.PRE_LANDMARK_LAYOUT) {
                     ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
                     quarantinedDeltas.put(delta.getChunkKey(), frozen);
                     return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY, frozen,
-                            "Legacy index-based delta lacks generation provenance; quarantined without altering chunk");
+                            "Legacy delta lacks PRE_LANDMARK_LAYOUT provenance; quarantined");
                 }
-                if (terrainGenerator != null) {
-                    if (delta.getWorldSeed() != terrainGenerator.getWorldSeed()) {
-                        return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
-                                ChunkDelta.frozenCopyOf(delta),
-                                "Legacy seed mismatch: delta=" + delta.getWorldSeed() + " world=" + terrainGenerator.getWorldSeed());
-                    }
-                    int legGen = delta.getGenerationVersion();
-                    if (legGen != 0 && legGen != TerrainGenerator.GENERATION_VERSION) {
-                        return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH,
-                                ChunkDelta.frozenCopyOf(delta),
-                                "Legacy generationVersion mismatch: " + legGen);
-                    }
+
+                if (delta.hasLegacyIndexRemovals() && terrainGenerator != null) {
                     if (terrainGenerator.hasLandmarkLayoutDivergence(cx, cy)) {
                         ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
                         quarantinedDeltas.put(delta.getChunkKey(), frozen);
                         return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, frozen,
-                                "Pre-landmark legacy index delta is incompatible with landmark-diverged chunk "
+                                "Pre-landmark legacy index delta incompatible with landmark-altered chunk "
                                         + ChunkKey.toString(delta.getChunkKey()));
+                    }
+                    List<Obstacle> baseObstacles = terrainGenerator.generateDecorations(cx, cy);
+                    var bits = delta.copyLegacyRemovedObstacleIndices();
+                    for (int idx = bits.nextSetBit(0); idx >= 0; idx = bits.nextSetBit(idx + 1)) {
+                        if (idx >= baseObstacles.size() || baseObstacles.get(idx) == null || !baseObstacles.get(idx).hasStableId()) {
+                            ChunkDelta frozen = ChunkDelta.frozenCopyOf(delta);
+                            quarantinedDeltas.put(delta.getChunkKey(), frozen);
+                            return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, frozen,
+                                    "Legacy obstacle index " + idx + " out of range or lacks stableId for chunk "
+                                            + ChunkKey.toString(delta.getChunkKey()) + " (count=" + baseObstacles.size() + ")");
+                        }
                     }
                 }
             }
@@ -751,12 +904,14 @@ public class ChunkManagerImpl implements ChunkManager {
         }
         var bits = legacyDelta.copyLegacyRemovedObstacleIndices();
         for (int idx = bits.nextSetBit(0); idx >= 0; idx = bits.nextSetBit(idx + 1)) {
-            if (idx < baseObstacles.size()) {
-                Obstacle obs = baseObstacles.get(idx);
-                if (obs != null && obs.hasStableId()) {
-                    upgraded.recordObstacleRemovedById(obs.getStableId());
-                }
+            if (idx >= baseObstacles.size()) {
+                return null;
             }
+            Obstacle obs = baseObstacles.get(idx);
+            if (obs == null || !obs.hasStableId()) {
+                return null;
+            }
+            upgraded.recordObstacleRemovedById(obs.getStableId());
         }
         if (legacyDelta.hasPickupSnapshot()) {
             upgraded.replacePersistentPickups(legacyDelta.getPersistentPickups());

@@ -25,6 +25,7 @@ import com.spellstorm.systems.PowerUpType;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner;
 import com.spellstorm.world.BiomeType;
 import com.spellstorm.world.Chunk;
+import com.spellstorm.world.ChunkDelta;
 import com.spellstorm.world.ChunkDeltaResult;
 import com.spellstorm.world.ChunkKey;
 import com.spellstorm.world.ChunkManager;
@@ -751,6 +752,19 @@ public class SpellStormGame extends Game {
                 rem1.getStatus(), rem2.getStatus(), tileRes.getStatus(),
                 beforeCount, afterImmediateCount, reloadedCount,
                 evicted, targetAbsent, nwIntact, gapTraversable, cm.getDeltaCount());
+
+        if (cfg != null && cfg.hasScenario("debug-chunk-delta-restore")) {
+            // Optional RT-007 live verification: empty snapshot replace immediately restores resident pillar & tile without eviction
+            ChunkDeltaResult restoreRes = cm.saveDeltaWithResult(
+                    ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed()));
+            boolean targetRestored = (reloadedChunk.getObstacleByStableId(swId) != null);
+            TileType tileAfterRestore = world.getTile(tileGx, tileGy);
+            boolean gapBlockedAfterRestore = !world.isTraversable(swWorldX, swWorldY - 10.0f, 12.0f);
+            System.out.printf(
+                    "[DebugChunkDelta] RESTORE status=%s liveCount=%d targetRestored=%s tile=%s gapBlockedAfterRestore=%s deltas=%d%n",
+                    restoreRes.getStatus(), reloadedChunk.getObstacleCount(), targetRestored,
+                    tileAfterRestore, gapBlockedAfterRestore, cm.getDeltaCount());
+        }
     }
 
     private static boolean spansRuinsPillarAcrossSeam(AncientRuinsLandmarkPlanner.LandmarkInstance landmark) {

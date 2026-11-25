@@ -402,8 +402,15 @@ public class PhaseF1ChunkDeltaTest {
         assertTrue(cm.getQuarantinedDeltas().containsKey(lmKey));
         assertNull(cm.getDelta(lmKey));
 
-        // 5. Explicit pre-landmark legacy delta against landmark-altered chunk quarantined; against non-landmark chunk adapted cleanly
-        ChunkDelta preLmOnLandmark = ChunkDelta.legacyPreLandmark(lmKey, seed, 0);
+        // 5. Explicit legacy UNKNOWN_VERSION (0) is quarantined; pre-landmark (gen=1) on landmark chunk quarantined; non-landmark (gen=1) adapted
+        ChunkDelta unknownGenPreLm = ChunkDelta.legacyPreLandmark(cleanKey, seed, ChunkDelta.UNKNOWN_VERSION);
+        unknownGenPreLm.recordObstacleRemoved(0);
+        ChunkDeltaResult unknownGenRes = cm.saveDeltaWithResult(unknownGenPreLm);
+        assertEquals(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY, unknownGenRes.getStatus());
+        assertEquals(0, cm.getDeltaCount());
+        assertTrue(cm.getQuarantinedDeltas().containsKey(cleanKey));
+
+        ChunkDelta preLmOnLandmark = ChunkDelta.legacyPreLandmark(lmKey, seed, TerrainGenerator.GENERATION_VERSION);
         preLmOnLandmark.recordObstacleRemoved(0);
         ChunkDeltaResult incompatRes = cm.saveDeltaWithResult(preLmOnLandmark);
         assertEquals(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, incompatRes.getStatus());
@@ -412,7 +419,7 @@ public class PhaseF1ChunkDeltaTest {
         Chunk cleanChunk = cm.getChunk(cleanCx, cleanCy);
         int cleanInitCount = cleanChunk.getObstacleCount();
         long expectedRemovedId = cleanChunk.getObstacle(0).getStableId();
-        ChunkDelta preLmClean = ChunkDelta.legacyPreLandmark(cleanKey, seed, 0);
+        ChunkDelta preLmClean = ChunkDelta.legacyPreLandmark(cleanKey, seed, TerrainGenerator.GENERATION_VERSION);
         preLmClean.recordObstacleRemoved(0);
         ChunkDeltaResult adaptRes = cm.saveDeltaWithResult(preLmClean);
         assertEquals(ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED, adaptRes.getStatus());
@@ -424,6 +431,201 @@ public class PhaseF1ChunkDeltaTest {
                 "Proven legacy adapter must persist safe F.1 stable-ID tombstones");
         assertTrue(storedAdapted.isObstacleIdRemoved(expectedRemovedId));
         assertFalse(storedAdapted.hasLegacyIndexRemovals());
+    }
+
+    @Test
+    @DisplayName("RT-007: Replace & empty replace immediately match fresh baseline+snapshot across tiles, colliders, payloads & RT-005 seams")
+    void testReplaceAndEmptyReplaceRestoreResidentBaselineParityImmediately() {
+        long seed = 20261115L;
+        ChunkManagerImpl cm = new ChunkManagerImpl(seed, ChunkManager.MIN_CACHE_CAPACITY);
+        InfiniteWorld world = new InfiniteWorld(cm);
+        Autotiler tiler = world.getAutotiler();
+
+        // Use chunk (-2, -9) covering SW pillar collider and seam tile at (0, 10) adjacent to chunk (-3, -9)
+        int cx = -2;
+        int cy = -9;
+        long key = ChunkKey.of(cx, cy);
+        ChunkImpl resident = (ChunkImpl) cm.getChunk(cx, cy);
+        ChunkImpl neighborWest = (ChunkImpl) cm.getChunk(-3, -9);
+
+        // Snapshot untouched baseline values independently (no shared mutable view reuse)
+        TileType base55 = resident.getLocalTile(5, 5);
+        TileType edit55 = (base55 == TileType.STONE) ? TileType.DIRT : TileType.STONE;
+        TileType base78 = resident.getLocalTile(7, 8);
+        TileType edit78 = (base78 == TileType.DIRT) ? TileType.SAND : TileType.DIRT;
+        TileType baseSeam010 = resident.getLocalTile(0, 10);
+        Obstacle firstPillar = resident.getObstacles().stream()
+                .filter(o -> o.getType() == DecoType.RUINS)
+                .findFirst()
+                .orElseThrow();
+        long pillarId = firstPillar.getStableId();
+        float pillarColX = firstPillar.getPosition().x + cx * Chunk.CHUNK_SIZE_PX;
+        float pillarColY = firstPillar.getPosition().y + cy * Chunk.CHUNK_SIZE_PX + firstPillar.getType().getCollisionOffset().y;
+        int initObsCount = resident.getObstacleCount();
+        List<Long> baselineIds = resident.getObstacles().stream().map(Obstacle::getStableId).toList();
+
+        // Warm neighbor seam cache, visible chunks, obstacle views, and floor decal cache
+        GameCamera camera = new GameCamera(1280f, 720f);
+        camera.setClampingEnabled(false);
+        camera.setZoom(GameCamera.DEFAULT_ZOOM);
+        camera.setCenter(pillarColX, pillarColY);
+        cm.updateStreaming(new Vector2D(pillarColX, pillarColY), camera);
+        assertFalse(world.isTraversable(pillarColX, pillarColY, 12.0f));
+
+        // 1. Apply Delta A: tile(5,5), seam tile(0,10)=WATER, remove RUINS pillar, add pickup & entity payload
+        ChunkDelta deltaA = ChunkDelta.versioned(key, seed);
+        deltaA.recordTileChange(5, 5, (byte) edit55.getId());
+        deltaA.recordTileChange(0, 10, (byte) TileType.WATER.getId());
+        deltaA.recordObstacleRemovedById(pillarId);
+        deltaA.replacePersistentPickups(List.of(new ChunkDelta.SavedPickup(64f, 64f, "EXP_GEM", 25)));
+        deltaA.replacePersistentEntities(List.of(new ChunkDelta.SavedEntityState("E1", 96f, 96f, 80f, "ACTIVE")));
+        assertEquals(ChunkDeltaResult.Status.APPLIED, cm.saveDeltaWithResult(deltaA).getStatus());
+
+        assertEquals(edit55, resident.getLocalTile(5, 5));
+        assertTrue(world.isTraversable(pillarColX, pillarColY, 12.0f));
+        assertNull(resident.getObstacleByStableId(pillarId));
+        assertEquals(1, resident.getPersistentPickups().size());
+        assertEquals(1, resident.getPersistentEntities().size());
+        neighborWest.setLocalTile(31, 10, TileType.DIRT);
+        neighborWest.prepareRenderCache(tiler, world);
+        resident.prepareRenderCache(tiler, world);
+        assertTrue(neighborWest.isRenderCacheReady());
+
+        // 2. Replace with Delta B (omits tile(5,5), seam tile(0,10), pillar removal, pickups, and entities; edits only tile(7,8))
+        ChunkDelta deltaB = ChunkDelta.versioned(key, seed);
+        deltaB.recordTileChange(7, 8, (byte) edit78.getId());
+        assertEquals(ChunkDeltaResult.Status.APPLIED, cm.saveDeltaWithResult(deltaB).getStatus());
+
+        // Immediately verify live resident chunk equals fresh baseline + B (no wait for eviction!)
+        assertEquals(base55, resident.getLocalTile(5, 5), "Omitted tile(5,5) must revert immediately on replace");
+        assertEquals(baseSeam010, resident.getLocalTile(0, 10), "Omitted seam tile(0,10) must revert immediately");
+        assertEquals(edit78, resident.getLocalTile(7, 8), "Replacement tile(7,8) must apply immediately");
+        assertNotNull(resident.getObstacleByStableId(pillarId), "Omitted removed pillar must return immediately");
+        assertEquals(initObsCount, resident.getObstacleCount());
+        assertEquals(baselineIds, resident.getObstacles().stream().map(Obstacle::getStableId).toList());
+        assertFalse(world.isTraversable(pillarColX, pillarColY, 12.0f), "Restored pillar must immediately re-block collision");
+        assertTrue(world.getVisibleObstacles(camera).stream().anyMatch(o -> o.getStableId() == pillarId));
+        assertTrue(resident.getPersistentPickups().isEmpty(), "Omitted pickup snapshot must revert to empty baseline");
+        assertTrue(resident.getPersistentEntities().isEmpty(), "Omitted entity snapshot must revert to empty baseline");
+        assertFalse(neighborWest.isRenderCacheReady(), "Reverting border tile via replace must invalidate RT-005 neighbor cache");
+        assertFalse(resident.isRenderCacheReady(), "Restored resident chunk must mark own render cache dirty");
+
+        // Compare live parity against evicted & reloaded fresh generate + Delta B
+        cm.clear();
+        ChunkImpl reloadedB = (ChunkImpl) cm.getChunk(cx, cy);
+        assertNotSame(resident, reloadedB);
+        assertEquals(reloadedB.getLocalTile(5, 5), resident.getLocalTile(5, 5));
+        assertEquals(reloadedB.getLocalTile(7, 8), resident.getLocalTile(7, 8));
+        assertEquals(reloadedB.getObstacles(), resident.getObstacles());
+
+        // 3. Empty merge is no-op (keeps Delta B!); empty replace restores pure procedural baseline immediately
+        assertEquals(ChunkDeltaResult.Status.NO_OP_EMPTY, cm.mergeDelta(ChunkDelta.versioned(key, seed)).getStatus());
+        assertEquals(edit78, reloadedB.getLocalTile(7, 8), "Empty merge must remain no-op");
+        assertEquals(1, cm.getDeltaCount());
+
+        ChunkDeltaResult emptyReplaceRes = cm.saveDeltaWithResult(ChunkDelta.versioned(key, seed));
+        assertEquals(ChunkDeltaResult.Status.NO_OP_EMPTY, emptyReplaceRes.getStatus());
+        assertEquals(base78, reloadedB.getLocalTile(7, 8), "Empty replace must immediately restore tile(7,8) to baseline");
+        assertNull(cm.getDelta(key), "Empty replace must clear stored delta");
+        assertEquals(0, cm.getDeltaCount());
+        cm.updateStreaming(new Vector2D(pillarColX, pillarColY), camera);
+        assertFalse(world.getVisibleFloorDecals(camera).isEmpty(), "RT-006 landmark floor cache must remain functional");
+        assertTrue(world.getFloorDecalCacheSize() > 0 && world.getFloorDecalCacheSize() <= ChunkManager.MIN_CACHE_CAPACITY);
+    }
+
+    @Test
+    @DisplayName("RT-008: Strict pre-validation for all legacy/V2 payloads, schema enforcement & atomic publication")
+    void testPreValidationAcrossAllPayloadsAndAtomicPublishRejection() {
+        long seed = 20261115L;
+        int cx = -3;
+        int cy = -3;
+        long key = ChunkKey.of(cx, cy);
+
+        // Fresh store atomic rejection tests for wrong seed/gen across ALL payload categories (tile, pickup, entity)
+        for (int payloadKind = 0; payloadKind < 3; payloadKind++) {
+            ChunkManagerImpl fresh = new ChunkManagerImpl(seed, ChunkManager.MIN_CACHE_CAPACITY);
+            ChunkImpl resident = (ChunkImpl) fresh.getChunk(cx, cy);
+            TileType baseTile = resident.getLocalTile(5, 5);
+            TileType altTile = (baseTile == TileType.STONE) ? TileType.DIRT : TileType.STONE;
+
+            ChunkDelta badLegacy = ChunkDelta.legacyPreLandmark(key, 999L, 42);
+            if (payloadKind == 0) {
+                badLegacy.recordTileChange(5, 5, (byte) altTile.getId());
+            } else if (payloadKind == 1) {
+                badLegacy.addPersistentPickup(new ChunkDelta.SavedPickup(32f, 32f, "EXP_GEM", 5));
+            } else {
+                badLegacy.addPersistentEntity(new ChunkDelta.SavedEntityState("ORC", 64f, 64f, 100f, "IDLE"));
+            }
+
+            ChunkDeltaResult saveRes = fresh.saveDeltaWithResult(badLegacy);
+            assertEquals(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH, saveRes.getStatus());
+            assertNull(fresh.getDelta(key), "Rejected save must not poison deltaStore");
+            assertEquals(0, fresh.getDeltaCount());
+            assertEquals(baseTile, resident.getLocalTile(5, 5));
+            assertTrue(resident.getPersistentPickups().isEmpty());
+            assertTrue(resident.getPersistentEntities().isEmpty());
+
+            ChunkDeltaResult mergeRes = fresh.mergeDelta(badLegacy);
+            assertEquals(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH, mergeRes.getStatus());
+            assertNull(fresh.getDelta(key), "Rejected merge must not poison deltaStore");
+            assertEquals(0, fresh.getDeltaCount());
+        }
+
+        // Existing V2 store must NOT mask incoming wrong-world / wrong-gen legacy payloads or lose original metadata
+        ChunkManagerImpl cm = new ChunkManagerImpl(seed, ChunkManager.MIN_CACHE_CAPACITY);
+        assertFalse(cm.getTerrainGenerator().hasLandmarkLayoutDivergence(cx, cy));
+        ChunkImpl chunk = (ChunkImpl) cm.getChunk(cx, cy);
+        TileType beforeTile = chunk.getLocalTile(5, 5);
+        TileType editTile = (beforeTile == TileType.STONE) ? TileType.DIRT : TileType.STONE;
+        assertTrue(cm.recordTileEdit(cx, cy, 1, 1, TileType.STONE).isAccepted());
+
+        ChunkDelta wrongSeedV1 = ChunkDelta.legacyPreLandmark(key, 999L, 42);
+        wrongSeedV1.recordTileChange(5, 5, (byte) editTile.getId());
+        assertEquals(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH, cm.mergeDelta(wrongSeedV1).getStatus());
+        assertEquals(beforeTile, chunk.getLocalTile(5, 5));
+        assertEquals(seed, cm.getDelta(key).getWorldSeed());
+
+        ChunkDelta wrongGenV1 = ChunkDelta.legacyPreLandmark(key, seed, 42);
+        wrongGenV1.recordTileChange(5, 5, (byte) editTile.getId());
+        assertEquals(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH, cm.mergeDelta(wrongGenV1).getStatus());
+        assertEquals(beforeTile, chunk.getLocalTile(5, 5));
+
+        // V1 delta must reject V2 stable-ID tombstones at mutation time cleanly
+        long obsId = chunk.getObstacle(0).getStableId();
+        ChunkDelta legacyV1 = new ChunkDelta(key);
+        assertThrows(UnsupportedOperationException.class, () -> legacyV1.recordObstacleRemovedById(obsId));
+
+        // Out-of-range legacy index (even mixed with a valid tile edit!) must quarantine entire snapshot & mutate ZERO tiles
+        int beforeQuarantineCount = cm.getQuarantinedDeltas().size();
+        ChunkDelta outOfRangeMixed = ChunkDelta.legacyPreLandmark(key, seed, TerrainGenerator.GENERATION_VERSION);
+        outOfRangeMixed.recordTileChange(5, 5, (byte) editTile.getId());
+        outOfRangeMixed.recordObstacleRemoved(chunk.getObstacleCount() + 100);
+        ChunkDeltaResult outRes = cm.saveDeltaWithResult(outOfRangeMixed);
+        assertEquals(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY, outRes.getStatus());
+        assertEquals(beforeTile, chunk.getLocalTile(5, 5), "Rejected mixed payload must not partially mutate tiles");
+        assertEquals(beforeQuarantineCount + 1, cm.getQuarantinedDeltas().size());
+        assertEquals(1, cm.getQuarantinedDeltas().get(key).copyLegacyRemovedObstacleIndices().cardinality());
+        assertEquals(TileType.STONE, chunk.getLocalTile(1, 1), "Existing valid stored delta must remain intact");
+        assertNull(cm.getDelta(key).getTileModifications().get((short) (5 * 32 + 5)));
+
+        // Valid mixed-payload legacy adaptation (in-range index + tile + pickup) on proven non-landmark chunk succeeds
+        long cleanKey = ChunkKey.of(-4, -4);
+        assertFalse(cm.getTerrainGenerator().hasLandmarkLayoutDivergence(-4, -4));
+        ChunkImpl cleanChunk = (ChunkImpl) cm.getChunk(-4, -4);
+        long cleanObsId = cleanChunk.getObstacle(0).getStableId();
+        ChunkDelta validMixed = ChunkDelta.legacyPreLandmark(cleanKey, seed, TerrainGenerator.GENERATION_VERSION);
+        validMixed.recordTileChange(2, 2, (byte) TileType.DIRT.getId());
+        validMixed.recordObstacleRemoved(0);
+        validMixed.addPersistentPickup(new ChunkDelta.SavedPickup(40f, 40f, "EXP_GEM", 15));
+        assertEquals(ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED, cm.saveDeltaWithResult(validMixed).getStatus());
+        assertEquals(TileType.DIRT, cleanChunk.getLocalTile(2, 2));
+        assertNull(cleanChunk.getObstacleByStableId(cleanObsId));
+        assertEquals(1, cleanChunk.getPersistentPickups().size());
+        cm.clear();
+        ChunkImpl reloadedClean = (ChunkImpl) cm.getChunk(-4, -4);
+        assertEquals(TileType.DIRT, reloadedClean.getLocalTile(2, 2));
+        assertNull(reloadedClean.getObstacleByStableId(cleanObsId));
+        assertEquals(1, reloadedClean.getPersistentPickups().size());
     }
 
     @Test

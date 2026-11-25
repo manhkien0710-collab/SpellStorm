@@ -309,6 +309,52 @@ public class ChunkImpl implements Chunk {
     }
 
     /**
+     * Creates an independent deep snapshot of this chunk for off-live atomic staging.
+     */
+    ChunkImpl copySnapshot() {
+        ChunkImpl copy = new ChunkImpl(chunkX, chunkY);
+        copy.restoreFrom(this);
+        return copy;
+    }
+
+    /**
+     * Atomically replaces this chunk's live state (tiles, obstacles, payloads, provenance,
+     * and applied tombstone tracking) with {@code source} in place, invalidating resident
+     * render caches, world-obstacle caches, and all 4 boundary edge versions (RT-005).
+     */
+    void restoreFrom(ChunkImpl source) {
+        if (source == null || source == this) {
+            return;
+        }
+        System.arraycopy(source.tiles, 0, this.tiles, 0, TILE_COUNT);
+        this.northEdgeVersion = nextBorderVersion();
+        this.eastEdgeVersion = nextBorderVersion();
+        this.southEdgeVersion = nextBorderVersion();
+        this.westEdgeVersion = nextBorderVersion();
+        this.renderCacheDirty = true;
+
+        this.obstacles.clear();
+        this.obstacles.addAll(source.obstacles);
+        this.cachedWorldObstacles = null;
+
+        this.persistentPickups.clear();
+        this.persistentPickups.addAll(source.persistentPickups);
+        this.persistentEntities.clear();
+        this.persistentEntities.addAll(source.persistentEntities);
+
+        this.proceduralProvenanceSet = source.proceduralProvenanceSet;
+        this.proceduralWorldSeed = source.proceduralWorldSeed;
+        this.proceduralGenerationVersion = source.proceduralGenerationVersion;
+        this.proceduralTemplateVersion = source.proceduralTemplateVersion;
+        this.landmarkLayoutDiverged = source.landmarkLayoutDiverged;
+
+        this.appliedRemovedObstacleIds.clear();
+        this.appliedRemovedObstacleIds.addAll(source.appliedRemovedObstacleIds);
+        this.appliedLegacyRemovedIndices.clear();
+        this.appliedLegacyRemovedIndices.or(source.appliedLegacyRemovedIndices);
+    }
+
+    /**
      * Applies sparse mutable modifications from {@link ChunkDelta} to this chunk.
      * Enforces versioned identity & validation via {@link #applyDeltaWithResult(ChunkDelta)}.
      */
@@ -319,8 +365,8 @@ public class ChunkImpl implements Chunk {
 
     @Override
     public ChunkDeltaResult applyDeltaWithResult(ChunkDelta delta) {
-        if (delta == null || delta.isEmpty()) {
-            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Null or empty delta");
+        if (delta == null) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Null delta");
         }
         int schema = delta.getSchemaVersion();
         if (schema < ChunkDelta.LEGACY_SCHEMA_VERSION || schema > ChunkDelta.CURRENT_SCHEMA_VERSION) {
@@ -336,10 +382,10 @@ public class ChunkImpl implements Chunk {
         }
 
         if (schema >= ChunkDelta.CURRENT_SCHEMA_VERSION) {
-            if (!delta.isWorldIdentitySpecified()) {
+            if (!delta.isWorldIdentitySpecified() || delta.hasLegacyIndexRemovals()) {
                 return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
                         ChunkDelta.frozenCopyOf(delta),
-                        "Versioned ChunkDelta missing worldSeed/version identity");
+                        "Versioned ChunkDelta requires world identity and forbids legacy index removals");
             }
             if (proceduralProvenanceSet) {
                 if (delta.getWorldSeed() != proceduralWorldSeed) {
@@ -361,25 +407,54 @@ public class ChunkImpl implements Chunk {
                 }
             }
         } else {
-            if (delta.getLegacyProvenance() == ChunkDelta.LegacyProvenance.PRE_LANDMARK_LAYOUT) {
-                if (proceduralProvenanceSet && delta.getWorldSeed() != proceduralWorldSeed) {
+            if (delta.hasObstacleIdRemovals()) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Legacy schema v1 cannot carry V2 stable-ID obstacle tombstones");
+            }
+            if (proceduralProvenanceSet) {
+                if (!delta.isWorldIdentitySpecified()) {
+                    if (delta.isEmpty()) {
+                        return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty legacy no-op delta");
+                    }
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy delta lacks worldSeed/generationVersion provenance on procedural chunk");
+                }
+                if (delta.getWorldSeed() != proceduralWorldSeed) {
                     return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
                             ChunkDelta.frozenCopyOf(delta),
                             "Legacy delta seed mismatch: delta=" + delta.getWorldSeed() + " chunk=" + proceduralWorldSeed);
                 }
-                if (delta.hasLegacyIndexRemovals() && proceduralProvenanceSet && landmarkLayoutDiverged) {
+                if (delta.getGenerationVersion() == ChunkDelta.UNKNOWN_VERSION) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy delta has UNKNOWN_VERSION generation (0); cannot verify compatibility");
+                }
+                if (delta.getGenerationVersion() != proceduralGenerationVersion) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy generationVersion mismatch: delta=" + delta.getGenerationVersion()
+                                    + " chunk=" + proceduralGenerationVersion);
+                }
+                if (delta.getLegacyProvenance() != ChunkDelta.LegacyProvenance.PRE_LANDMARK_LAYOUT) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy delta lacks PRE_LANDMARK_LAYOUT provenance");
+                }
+                if (delta.hasLegacyIndexRemovals() && landmarkLayoutDiverged) {
                     return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY,
                             ChunkDelta.frozenCopyOf(delta),
                             "Legacy pre-landmark index removal incompatible with landmark-altered chunk");
                 }
-            } else if (delta.hasLegacyIndexRemovals() && proceduralProvenanceSet && landmarkLayoutDiverged) {
-                return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY,
-                        ChunkDelta.frozenCopyOf(delta),
-                        "Unspecified legacy index removal quarantined on landmark-altered chunk");
             }
         }
 
-        // Pre-validate all tile IDs & indices before mutating chunk state
+        if (delta.isEmpty()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty delta");
+        }
+
+        // Pre-validate all tile IDs, indices, and legacy obstacle indices BEFORE mutating chunk state
         for (Map.Entry<Short, Byte> entry : delta.getTileModifications().entrySet()) {
             int idx = entry.getKey() & 0xFFFF;
             int rawId = entry.getValue() & 0xFF;
@@ -387,6 +462,27 @@ public class ChunkImpl implements Chunk {
                 return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_TILE,
                         ChunkDelta.frozenCopyOf(delta),
                         "Invalid tile modification idx=" + idx + " tileId=" + rawId);
+            }
+        }
+
+        BitSet legacyToRemove = null;
+        if (schema == ChunkDelta.LEGACY_SCHEMA_VERSION && delta.hasLegacyIndexRemovals()) {
+            legacyToRemove = delta.copyLegacyRemovedObstacleIndices();
+            legacyToRemove.andNot(appliedLegacyRemovedIndices);
+            for (int idx = legacyToRemove.nextSetBit(0); idx >= 0; idx = legacyToRemove.nextSetBit(idx + 1)) {
+                if (idx >= obstacles.size()) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy obstacle index " + idx + " out of bounds for chunk (size=" + obstacles.size() + ")");
+                }
+                if (proceduralProvenanceSet) {
+                    Obstacle targetObs = obstacles.get(idx);
+                    if (targetObs == null || !targetObs.hasStableId()) {
+                        return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY,
+                                ChunkDelta.frozenCopyOf(delta),
+                                "Legacy obstacle at index " + idx + " lacks procedural stableId");
+                    }
+                }
             }
         }
 
@@ -415,12 +511,10 @@ public class ChunkImpl implements Chunk {
                     cachedWorldObstacles = null;
                 }
             }
-        } else if (delta.hasLegacyIndexRemovals()) {
-            BitSet toRemove = delta.copyLegacyRemovedObstacleIndices();
-            toRemove.andNot(appliedLegacyRemovedIndices);
+        } else if (legacyToRemove != null) {
             boolean anyRemoved = false;
             for (int i = obstacles.size() - 1; i >= 0; i--) {
-                if (toRemove.get(i)) {
+                if (legacyToRemove.get(i)) {
                     Obstacle removed = obstacles.remove(i);
                     if (removed != null && removed.hasStableId()) {
                         appliedRemovedObstacleIds.add(removed.getStableId());
@@ -428,7 +522,7 @@ public class ChunkImpl implements Chunk {
                     anyRemoved = true;
                 }
             }
-            appliedLegacyRemovedIndices.or(toRemove);
+            appliedLegacyRemovedIndices.or(legacyToRemove);
             if (anyRemoved) {
                 cachedWorldObstacles = null;
             }
