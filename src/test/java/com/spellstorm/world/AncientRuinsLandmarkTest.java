@@ -1,5 +1,6 @@
 package com.spellstorm.world;
 
+import com.badlogic.gdx.math.Rectangle;
 import com.spellstorm.assets.AssetRegistry;
 import com.spellstorm.camera.GameCamera;
 import com.spellstorm.core.GameScreen;
@@ -8,6 +9,7 @@ import com.spellstorm.entities.Player;
 import com.spellstorm.entities.TankEnemy;
 import com.spellstorm.math.Vector2D;
 import com.spellstorm.navigation.AStarPathfinder;
+import com.spellstorm.world.AncientRuinsLandmarkPlanner.LandmarkFloorDecal;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner.LandmarkInstance;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner.LandmarkProp;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner.VisibleFloorDecal;
@@ -470,5 +472,270 @@ public class AncientRuinsLandmarkTest {
         // Dual-mode contract check: TileMapAdapter cleanly returns empty floor decals without errors
         TileMapAdapter boundedAdapter = new TileMapAdapter(new TileMap(seed));
         assertTrue(boundedAdapter.getVisibleFloorDecals(camera).isEmpty());
+    }
+
+    @ParameterizedTest(name = "Seed {0}: Floor decal cache resolves viewport collisions with 0 recompute & 0 alloc")
+    @ValueSource(longs = {1L, 4L})
+    void testFloorDecalCacheHandlesCollidingViewportChunksAndAllZooms(long seed) {
+        final class CountingGenerator extends TerrainGenerator {
+            long tileSamples;
+            long biomeSamples;
+
+            CountingGenerator(long s) {
+                super(s);
+            }
+
+            @Override
+            public TileType sampleTileType(int x, int y) {
+                tileSamples++;
+                return super.sampleTileType(x, y);
+            }
+
+            @Override
+            public BiomeType getBiome(int x, int y) {
+                biomeSamples++;
+                return super.getBiome(x, y);
+            }
+        }
+        final class CountingManager extends ChunkManagerImpl {
+            final CountingGenerator counter;
+
+            CountingManager(long s) {
+                super(s, ChunkManager.DEFAULT_CACHE_CAPACITY);
+                this.counter = new CountingGenerator(s);
+            }
+
+            @Override
+            public TerrainGenerator getTerrainGenerator() {
+                return counter;
+            }
+        }
+
+        CountingManager cm = new CountingManager(seed);
+        InfiniteWorld world = new InfiniteWorld(cm);
+        GameCamera camera = new GameCamera(1280.0f, 720.0f);
+        camera.setClampingEnabled(false);
+
+        // Locate an actual negative-coordinate ruins cluster for seed to guarantee real ARENA_FLOOR visibility
+        LandmarkInstance negLandmark = null;
+        for (int ring = 1; ring <= 14 && negLandmark == null; ring++) {
+            for (int lmy = -1 - ring; lmy <= -1 && negLandmark == null; lmy++) {
+                for (int lmx = -1 - ring; lmx <= -1; lmx++) {
+                    LandmarkInstance candidate = AncientRuinsLandmarkPlanner.evaluateMacrocell(cm.counter, lmx, lmy);
+                    if (candidate != null) {
+                        negLandmark = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        assertNotNull(negLandmark, "Expected real negative-quadrant landmark for seed " + seed);
+
+        // Include exact RT-006 colliding camera pose (512, 0) plus negative-chunk real-floor pose across zooms
+        float[][] poses = new float[][]{
+                {512.0f, 0.0f},
+                {(float) negLandmark.getAnchorGlobalPxX(), (float) negLandmark.getAnchorGlobalPxY()}
+        };
+        float[] zooms = {GameCamera.MIN_ZOOM, GameCamera.DEFAULT_ZOOM, GameCamera.MAX_ZOOM};
+
+        for (int p = 0; p < poses.length; p++) {
+            float cx = poses[p][0];
+            float cy = poses[p][1];
+            for (float z : zooms) {
+                camera.setZoom(z);
+                camera.setCenter(cx, cy);
+                cm.updateStreaming(new Vector2D(cx, cy), camera);
+
+                for (int i = 0; i < 2000; i++) {
+                    world.getVisibleFloorDecals(camera);
+                }
+
+                // Exact identity parity against direct planner computation
+                List<VisibleFloorDecal> cachedDecals = world.getVisibleFloorDecals(camera);
+                List<LandmarkFloorDecal> expectedOwned = new ArrayList<>();
+                for (Chunk ch : cm.getVisibleChunks(camera)) {
+                    for (LandmarkFloorDecal d : AncientRuinsLandmarkPlanner.getOwnedFloorDecalsForChunk(
+                            cm.counter, ch.getChunkX(), ch.getChunkY())) {
+                        expectedOwned.add(d);
+                    }
+                }
+                Set<Long> visibleIds = new HashSet<>();
+                for (VisibleFloorDecal vd : cachedDecals) {
+                    assertTrue(visibleIds.add(vd.landmarkId), "Duplicate visible floor decal ID " + vd.landmarkId);
+                    assertEquals(AssetRegistry.TextureId.ARENA_FLOOR, vd.textureId);
+                }
+                if (p == 1) {
+                    assertTrue(visibleIds.contains(negLandmark.getLandmarkId()),
+                            "Real floor decal must remain visible for negative landmark at zoom " + z);
+                }
+                for (LandmarkFloorDecal d : expectedOwned) {
+                    // Any visible owned decal inside camera bounds must appear once
+                    if (camera.isVisible(new Rectangle(
+                            d.getGlobalLeftPx(), d.getGlobalTopPx(), d.getWidth(), d.getHeight()))) {
+                        assertTrue(visibleIds.contains(d.getLandmarkId()),
+                                "Missing expected floor decal " + d.getLandmarkId() + " at pose=" + p + " zoom=" + z);
+                    }
+                }
+
+                // Warmup settle, then assert zero recompute & zero allocations across 1000 stationary queries
+                cm.counter.tileSamples = 0L;
+                cm.counter.biomeSamples = 0L;
+
+                java.lang.management.ThreadMXBean baseBean = ManagementFactory.getThreadMXBean();
+                long allocatedBefore = -1L;
+                long tid = Thread.currentThread().threadId();
+                if (baseBean instanceof com.sun.management.ThreadMXBean bean && bean.isThreadAllocatedMemorySupported()) {
+                    bean.getThreadAllocatedBytes(tid);
+                    allocatedBefore = bean.getThreadAllocatedBytes(tid);
+                }
+                for (int i = 0; i < 1000; i++) {
+                    world.getVisibleFloorDecals(camera);
+                }
+                long allocated = (allocatedBefore >= 0L)
+                        ? ((com.sun.management.ThreadMXBean) baseBean).getThreadAllocatedBytes(tid) - allocatedBefore
+                        : 0L;
+
+                assertEquals(0L, cm.counter.tileSamples,
+                        "Colliding stationary camera must trigger zero tile sample calls after warmup (seed="
+                                + seed + ", pose=" + p + ", zoom=" + z + ")");
+                assertEquals(0L, cm.counter.biomeSamples,
+                        "Colliding stationary camera must trigger zero biome calls after warmup (seed="
+                                + seed + ", pose=" + p + ", zoom=" + z + ")");
+                if (allocated != 0L) {
+                    // Re-measure one extra settled pass to distinguish one-time JIT/MBean overhead from per-call churn
+                    long retryBefore = ((com.sun.management.ThreadMXBean) baseBean).getThreadAllocatedBytes(tid);
+                    for (int i = 0; i < 1000; i++) {
+                        world.getVisibleFloorDecals(camera);
+                    }
+                    long retryAllocated = ((com.sun.management.ThreadMXBean) baseBean).getThreadAllocatedBytes(tid) - retryBefore;
+                    assertEquals(0L, retryAllocated,
+                            "Steady colliding camera floor decal query must allocate zero bytes even after initial pass (seed="
+                                    + seed + ", pose=" + p + ", zoom=" + z + ", firstAllocated=" + allocated + ")");
+                }
+                assertTrue(world.getFloorDecalCacheSize() <= cm.getCacheCapacity(),
+                        "Floor decal cache must stay bounded within ChunkManager cache capacity");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Floor decal LRU stays bounded across heavy exploration, clearCache resets cleanly & origin rebase matches keys")
+    void testFloorDecalCacheBoundedEvictionClearCacheAndFloatingOriginIsolation() {
+        final class CountingGenerator extends TerrainGenerator {
+            long tileSamples;
+
+            CountingGenerator(long s) {
+                super(s);
+            }
+
+            @Override
+            public TileType sampleTileType(int x, int y) {
+                tileSamples++;
+                return super.sampleTileType(x, y);
+            }
+        }
+        final class BoundedManager extends ChunkManagerImpl {
+            final CountingGenerator counter;
+
+            BoundedManager(long s, int cap) {
+                super(s, cap);
+                this.counter = new CountingGenerator(s);
+            }
+
+            @Override
+            public TerrainGenerator getTerrainGenerator() {
+                return counter;
+            }
+        }
+
+        BoundedManager cm = new BoundedManager(4L, ChunkManager.DEFAULT_CACHE_CAPACITY);
+        FloatingOriginManager originManager = new FloatingOriginManager(0L, 0L, 2048.0f);
+        InfiniteWorld world = new InfiniteWorld(cm, originManager);
+        GameCamera camera = new GameCamera(1280.0f, 720.0f);
+        camera.setClampingEnabled(false);
+        camera.setZoom(GameCamera.DEFAULT_ZOOM);
+
+        LandmarkInstance targetLm = AncientRuinsLandmarkPlanner.findNearestLandmark(cm.counter, -4, -3, 14);
+        assertNotNull(targetLm);
+
+        float lx = (float) targetLm.getAnchorGlobalPxX();
+        float ly = (float) targetLm.getAnchorGlobalPxY();
+
+        // Warm target landmark before eviction to record baseline floor decal and prop counts
+        camera.setCenter(lx, ly);
+        cm.updateStreaming(new Vector2D(lx, ly), camera);
+        List<VisibleFloorDecal> baselineFloors = world.getVisibleFloorDecals(camera);
+        long baselineRuinsCount = world.getVisibleObstacles(camera).stream()
+                .filter(o -> o.getType() == DecoType.RUINS)
+                .count();
+        assertEquals(4L, baselineRuinsCount);
+        assertTrue(baselineFloors.stream().anyMatch(d -> d.landmarkId == targetLm.getLandmarkId()));
+
+        // Populate beyond MIN_CACHE_CAPACITY, then shrink capacity to MIN_CACHE_CAPACITY to test pruneFloorDecalCache
+        for (int step = 0; step < 36; step++) {
+            float wx = 20480.0f + step * 1024.0f;
+            float wy = 20480.0f + (step % 2 == 0 ? 0.0f : 1024.0f);
+            camera.setCenter(wx, wy);
+            cm.updateStreaming(new Vector2D(wx, wy), camera);
+            world.getVisibleFloorDecals(camera);
+            assertTrue(world.getFloorDecalCacheSize() <= ChunkManager.DEFAULT_CACHE_CAPACITY,
+                    "LRU floor decal cache must remain capped at " + ChunkManager.DEFAULT_CACHE_CAPACITY);
+        }
+        cm.setCacheCapacity(ChunkManager.MIN_CACHE_CAPACITY);
+        world.getVisibleFloorDecals(camera);
+        assertTrue(world.getFloorDecalCacheSize() <= ChunkManager.MIN_CACHE_CAPACITY,
+                "Shrinking ChunkManager capacity must prune floor decal LRU to <= " + ChunkManager.MIN_CACHE_CAPACITY
+                        + ", got " + world.getFloorDecalCacheSize());
+        int ownerCx = targetLm.getFloorDecal().getOwnerChunkX();
+        int ownerCy = targetLm.getFloorDecal().getOwnerChunkY();
+        assertNull(cm.peekLoadedChunk(ownerCx, ownerCy),
+                "Target owner chunk should have been evicted from bounded ChunkManager before reload check");
+
+        // Reload target landmark after eviction and confirm parity of floor decal & props
+        camera.setCenter(lx, ly);
+        cm.updateStreaming(new Vector2D(lx, ly), camera);
+        List<VisibleFloorDecal> reloadedFloors = world.getVisibleFloorDecals(camera);
+        long reloadedRuinsCount = world.getVisibleObstacles(camera).stream()
+                .filter(o -> o.getType() == DecoType.RUINS)
+                .count();
+        assertEquals(4L, reloadedRuinsCount);
+        assertEquals(baselineFloors.size(), reloadedFloors.size());
+        assertTrue(reloadedFloors.stream().anyMatch(d -> d.landmarkId == targetLm.getLandmarkId()));
+
+        // clearCache must drop cached floor entries and force fresh recomputation cleanly
+        assertTrue(world.getFloorDecalCacheSize() > 0);
+        world.clearCache();
+        assertEquals(0, world.getFloorDecalCacheSize());
+
+        cm.counter.tileSamples = 0L;
+        List<VisibleFloorDecal> firstAfterClear = world.getVisibleFloorDecals(camera);
+        assertFalse(firstAfterClear.isEmpty());
+        assertTrue(cm.counter.tileSamples > 0L, "First query after clearCache must recompute floor decals");
+
+        cm.counter.tileSamples = 0L;
+        List<VisibleFloorDecal> secondAfterClear = world.getVisibleFloorDecals(camera);
+        assertEquals(0L, cm.counter.tileSamples, "Repeated query after clearCache warmup must hit LRU cache");
+        assertTrue(secondAfterClear.stream().anyMatch(d -> d.landmarkId == targetLm.getLandmarkId()));
+
+        // Floating-origin rebase must preserve exact key identity and transform coordinates without mixing keys
+        long shiftX = -3072L;
+        long shiftY = 2048L;
+        originManager.rebaseWorldOrigin(shiftX, shiftY);
+        camera.setCenter(lx - shiftX, ly - shiftY);
+        cm.updateStreaming(new Vector2D(lx - shiftX, ly - shiftY), camera);
+
+        cm.counter.tileSamples = 0L;
+        List<VisibleFloorDecal> rebased = world.getVisibleFloorDecals(camera);
+        assertEquals(0L, cm.counter.tileSamples, "Origin shift alone must still hit cached chunk keys");
+        VisibleFloorDecal matched = null;
+        for (VisibleFloorDecal d : rebased) {
+            if (d.landmarkId == targetLm.getLandmarkId()) {
+                matched = d;
+                break;
+            }
+        }
+        assertNotNull(matched, "Target landmark floor decal must survive origin rebase");
+        assertEquals((float) (targetLm.getFloorDecal().getGlobalLeftPx() - shiftX), matched.worldX, 1e-3f);
+        assertEquals((float) (targetLm.getFloorDecal().getGlobalTopPx() - shiftY), matched.worldY, 1e-3f);
     }
 }

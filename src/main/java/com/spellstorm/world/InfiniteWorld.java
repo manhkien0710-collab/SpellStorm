@@ -3,13 +3,13 @@ package com.spellstorm.world;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.utils.LongMap;
 import com.spellstorm.assets.TextureManager;
 import com.spellstorm.camera.GameCamera;
 import com.spellstorm.math.CollisionUtils;
 import com.spellstorm.math.Vector2D;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +37,14 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
      * plus a seam safety buffer so cross-chunk queries never miss offset colliders.
      */
     public static final float MAX_OBSTACLE_QUERY_REACH_PX = 32.0f;
-    private static final int FLOOR_DECAL_CACHE_SLOTS = 64; // Power of 2, strictly bounded zero-boxing table
+    private static final int FLOOR_DECAL_CACHE_MAX_CAPACITY = ChunkManager.MAX_CACHE_CAPACITY; // 128
+
+    private static final class FloorDecalCacheEntry {
+        long chunkKey;
+        List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> decals;
+        FloorDecalCacheEntry prev;
+        FloorDecalCacheEntry next;
+    }
 
     private final ChunkManager chunkManager;
     private final FloatingOriginManager originManager;
@@ -48,12 +55,13 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     private final List<Obstacle> cachedVisibleObstacles = new ArrayList<>(256);
     private final List<Obstacle> unmodifiableVisibleObstacles = Collections.unmodifiableList(cachedVisibleObstacles);
 
-    // Bounded fixed-slot primitive-key cache + zero-allocation pool for visible landmark floor decals
-    private final long[] cachedFloorChunkKeys = new long[FLOOR_DECAL_CACHE_SLOTS];
-    private final boolean[] cachedFloorChunkValid = new boolean[FLOOR_DECAL_CACHE_SLOTS];
-    @SuppressWarnings("unchecked")
-    private final List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal>[] cachedFloorChunkDecals =
-            new List[FLOOR_DECAL_CACHE_SLOTS];
+    // Bounded primitive-keyed LRU cache (full 64-bit key lookup, collision-resolved) + reusable view pool
+    private final LongMap<FloorDecalCacheEntry> floorDecalCache =
+            new LongMap<>(FLOOR_DECAL_CACHE_MAX_CAPACITY * 2, 0.75f);
+    private final List<FloorDecalCacheEntry> floorDecalEntryPool =
+            new ArrayList<>(FLOOR_DECAL_CACHE_MAX_CAPACITY);
+    private FloorDecalCacheEntry floorDecalHead;
+    private FloorDecalCacheEntry floorDecalTail;
     private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> floorDecalPool = new ArrayList<>(16);
     private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> cachedVisibleFloorDecals = new ArrayList<>(16);
     private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> unmodifiableVisibleFloorDecals =
@@ -378,6 +386,11 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
             return unmodifiableVisibleFloorDecals;
         }
 
+        int maxCacheEntries = getFloorDecalCacheCapacity();
+        if (floorDecalCache.size > maxCacheEntries) {
+            pruneFloorDecalCache(maxCacheEntries);
+        }
+
         List<Chunk> chunks = (camera != null)
                 ? chunkManager.getVisibleChunks(camera)
                 : chunkManager.getActiveSimulationChunks();
@@ -388,18 +401,8 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
 
         for (int i = 0; i < chunks.size(); i++) {
             Chunk chunk = chunks.get(i);
-            long key = chunk.getChunkKey();
-            int slot = ((int) (key ^ (key >>> 32) ^ (key * 0x9E3779B97F4A7C15L >>> 32))) & (FLOOR_DECAL_CACHE_SLOTS - 1);
-            List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> chunkDecals;
-            if (cachedFloorChunkValid[slot] && cachedFloorChunkKeys[slot] == key) {
-                chunkDecals = cachedFloorChunkDecals[slot];
-            } else {
-                chunkDecals = AncientRuinsLandmarkPlanner.getOwnedFloorDecalsForChunk(
-                        terrainGenerator, chunk.getChunkX(), chunk.getChunkY());
-                cachedFloorChunkKeys[slot] = key;
-                cachedFloorChunkDecals[slot] = chunkDecals;
-                cachedFloorChunkValid[slot] = true;
-            }
+            List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> chunkDecals =
+                    getOrComputeChunkFloorDecals(chunk, maxCacheEntries);
             for (int j = 0; j < chunkDecals.size(); j++) {
                 AncientRuinsLandmarkPlanner.LandmarkFloorDecal decal = chunkDecals.get(j);
                 float worldX = (float) (decal.getGlobalLeftPx() - originX);
@@ -437,7 +440,114 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     public void clearCache() {
         cachedVisibleObstacles.clear();
         cachedVisibleFloorDecals.clear();
-        Arrays.fill(cachedFloorChunkValid, false);
-        Arrays.fill(cachedFloorChunkDecals, null);
+        FloorDecalCacheEntry curr = floorDecalHead;
+        while (curr != null) {
+            FloorDecalCacheEntry next = curr.next;
+            curr.decals = null;
+            curr.prev = null;
+            curr.next = null;
+            if (floorDecalEntryPool.size() < FLOOR_DECAL_CACHE_MAX_CAPACITY) {
+                floorDecalEntryPool.add(curr);
+            }
+            curr = next;
+        }
+        floorDecalCache.clear();
+        floorDecalHead = null;
+        floorDecalTail = null;
+    }
+
+    int getFloorDecalCacheSize() {
+        return floorDecalCache.size;
+    }
+
+    private int getFloorDecalCacheCapacity() {
+        int cmCapacity = chunkManager.getCacheCapacity();
+        return Math.max(ChunkManager.MIN_CACHE_CAPACITY, Math.min(cmCapacity, FLOOR_DECAL_CACHE_MAX_CAPACITY));
+    }
+
+    private List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> getOrComputeChunkFloorDecals(Chunk chunk, int maxCapacity) {
+        int cx = chunk.getChunkX();
+        int cy = chunk.getChunkY();
+        long key = ChunkKey.of(cx, cy);
+        FloorDecalCacheEntry entry = floorDecalCache.get(key);
+        if (entry != null && entry.chunkKey == key) {
+            moveFloorEntryToHead(entry);
+            return entry.decals;
+        }
+
+        List<AncientRuinsLandmarkPlanner.LandmarkFloorDecal> chunkDecals =
+                AncientRuinsLandmarkPlanner.getOwnedFloorDecalsForChunk(terrainGenerator, cx, cy);
+
+        FloorDecalCacheEntry target;
+        if (floorDecalCache.size >= maxCapacity && floorDecalTail != null) {
+            target = evictFloorDecalTail();
+        } else if (!floorDecalEntryPool.isEmpty()) {
+            target = floorDecalEntryPool.remove(floorDecalEntryPool.size() - 1);
+        } else {
+            target = new FloorDecalCacheEntry();
+        }
+        if (target == null) {
+            target = new FloorDecalCacheEntry();
+        }
+        target.chunkKey = key;
+        target.decals = chunkDecals;
+        addFloorEntryToHead(target);
+        floorDecalCache.put(key, target);
+        return chunkDecals;
+    }
+
+    private void pruneFloorDecalCache(int maxCapacity) {
+        while (floorDecalCache.size > maxCapacity && floorDecalTail != null) {
+            FloorDecalCacheEntry evicted = evictFloorDecalTail();
+            if (evicted != null && floorDecalEntryPool.size() < FLOOR_DECAL_CACHE_MAX_CAPACITY) {
+                floorDecalEntryPool.add(evicted);
+            }
+        }
+    }
+
+    private FloorDecalCacheEntry evictFloorDecalTail() {
+        FloorDecalCacheEntry evicted = floorDecalTail;
+        if (evicted == null) {
+            return null;
+        }
+        unlinkFloorEntry(evicted);
+        floorDecalCache.remove(evicted.chunkKey);
+        evicted.decals = null;
+        return evicted;
+    }
+
+    private void addFloorEntryToHead(FloorDecalCacheEntry entry) {
+        entry.prev = null;
+        entry.next = floorDecalHead;
+        if (floorDecalHead != null) {
+            floorDecalHead.prev = entry;
+        }
+        floorDecalHead = entry;
+        if (floorDecalTail == null) {
+            floorDecalTail = entry;
+        }
+    }
+
+    private void moveFloorEntryToHead(FloorDecalCacheEntry entry) {
+        if (entry == floorDecalHead) {
+            return;
+        }
+        unlinkFloorEntry(entry);
+        addFloorEntryToHead(entry);
+    }
+
+    private void unlinkFloorEntry(FloorDecalCacheEntry entry) {
+        if (entry.prev != null) {
+            entry.prev.next = entry.next;
+        } else {
+            floorDecalHead = entry.next;
+        }
+        if (entry.next != null) {
+            entry.next.prev = entry.prev;
+        } else {
+            floorDecalTail = entry.prev;
+        }
+        entry.prev = null;
+        entry.next = null;
     }
 }
