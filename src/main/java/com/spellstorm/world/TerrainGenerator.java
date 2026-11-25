@@ -24,6 +24,8 @@ import java.util.Objects;
  */
 public class TerrainGenerator {
 
+    public static final int GENERATION_VERSION = 1;
+
     public static final float DEFAULT_RIVER_SCALE = 0.005f;
     public static final float DEFAULT_HEIGHT_SCALE = 0.005f;
     public static final float DEFAULT_WATER_WIDTH = 0.035f;
@@ -147,9 +149,14 @@ public class TerrainGenerator {
                 chunk.setLocalTile(lx, ly, sampleTileType(gx, gy));
             }
         }
-        List<Obstacle> decos = generateDecorations(cx, cy);
+        List<Obstacle> decos = new ArrayList<>(32);
+        boolean landmarkDiverged = populateDecorations(cx, cy, decos);
         for (Obstacle o : decos) {
             chunk.addObstacle(o);
+        }
+        if (chunk instanceof ChunkImpl impl) {
+            impl.setProceduralProvenance(
+                    worldSeed, GENERATION_VERSION, AncientRuinsLandmarkPlanner.TEMPLATE_VERSION, landmarkDiverged);
         }
     }
 
@@ -158,18 +165,31 @@ public class TerrainGenerator {
      * plus deterministic {@link AncientRuinsLandmarkPlanner} static ruins cluster props
      * partitioned by global chunk ownership.
      *
-     * <p>Non-landmark chunks preserve the exact Phase D.1 obstacle list and index ordering.
-     * Chunks overlapping a landmark suppress conflicting natural decorations inside the courtyard
-     * clearing and append chunk-owned landmark props sorted deterministically by (y, x, typeId).
+     * <p>Every generated prop receives a deterministic 64-bit {@code stableId} independent of
+     * display sort order, chunk load order, eviction/reload, and floating-origin rebasing.
      */
     public List<Obstacle> generateDecorations(int cx, int cy) {
         List<Obstacle> obstacles = new ArrayList<>(32);
+        populateDecorations(cx, cy, obstacles);
+        return obstacles;
+    }
+
+    /**
+     * Returns {@code true} if E.1 landmark placement or clearing suppression altered this chunk's
+     * obstacle layout relative to pre-landmark terrain generation.
+     */
+    public boolean hasLandmarkLayoutDivergence(int cx, int cy) {
+        return populateDecorations(cx, cy, null);
+    }
+
+    private boolean populateDecorations(int cx, int cy, List<Obstacle> obstaclesOut) {
         List<AncientRuinsLandmarkPlanner.LandmarkInstance> nearbyLandmarks =
                 AncientRuinsLandmarkPlanner.getLandmarksForChunk(this, cx, cy);
         long chunkOriginPxX = (long) cx * (long) Chunk.CHUNK_SIZE_PX;
         long chunkOriginPxY = (long) cy * (long) Chunk.CHUNK_SIZE_PX;
         float cellMargin = 22.0f;
         float jitterSpan = 128.0f - 2.0f * cellMargin; // 84.0f
+        boolean landmarkDiverged = false;
 
         for (int cellY = 0; cellY < 8; cellY++) {
             for (int cellX = 0; cellX < 8; cellX++) {
@@ -205,15 +225,6 @@ public class TerrainGenerator {
                     continue;
                 }
 
-                if (!nearbyLandmarks.isEmpty()) {
-                    double globalDecoX = (double) chunkOriginPxX + (double) localX;
-                    double globalDecoY = (double) chunkOriginPxY + (double) localY;
-                    if (AncientRuinsLandmarkPlanner.shouldSuppressNaturalDecoration(
-                            nearbyLandmarks, globalDecoX, globalDecoY)) {
-                        continue;
-                    }
-                }
-
                 int candGx = ChunkKey.worldToTileX(posX);
                 int candGy = ChunkKey.worldToTileY(posY);
                 TileType candTile = sampleTileType(candGx, candGy);
@@ -235,9 +246,23 @@ public class TerrainGenerator {
                 }
                 if (nearBridge) continue;
 
-                float typeRoll = ((seedType >>> 33) & 0x7FFFFFFFL) / (float) 0x7FFFFFFF;
-                DecoType type = selectPropType(biome, typeRoll);
-                obstacles.add(new Obstacle(type, localX, localY, type.isDefaultSolid()));
+                if (!nearbyLandmarks.isEmpty()) {
+                    double globalDecoX = (double) chunkOriginPxX + (double) localX;
+                    double globalDecoY = (double) chunkOriginPxY + (double) localY;
+                    if (AncientRuinsLandmarkPlanner.shouldSuppressNaturalDecoration(
+                            nearbyLandmarks, globalDecoX, globalDecoY)) {
+                        landmarkDiverged = true;
+                        continue;
+                    }
+                }
+
+                if (obstaclesOut != null) {
+                    float typeRoll = ((seedType >>> 33) & 0x7FFFFFFFL) / (float) 0x7FFFFFFF;
+                    DecoType type = selectPropType(biome, typeRoll);
+                    long stableId = ChunkSeeder.computeNaturalObstacleId(
+                            worldSeed, GENERATION_VERSION, mcx, mcy, type.getId());
+                    obstaclesOut.add(new Obstacle(type, localX, localY, type.isDefaultSolid(), stableId));
+                }
             }
         }
 
@@ -246,15 +271,20 @@ public class TerrainGenerator {
             for (int j = 0; j < props.size(); j++) {
                 AncientRuinsLandmarkPlanner.LandmarkProp prop = props.get(j);
                 if (prop.belongsToChunk(cx, cy)) {
-                    obstacles.add(prop.toLocalObstacle(cx, cy));
+                    landmarkDiverged = true;
+                    if (obstaclesOut != null) {
+                        obstaclesOut.add(prop.toLocalObstacle(cx, cy));
+                    }
                 }
             }
         }
 
-        obstacles.sort(Comparator.<Obstacle>comparingDouble(o -> o.getPosition().y)
-                .thenComparingDouble(o -> o.getPosition().x)
-                .thenComparingInt(o -> o.getType().getId()));
-        return obstacles;
+        if (obstaclesOut != null) {
+            obstaclesOut.sort(Comparator.<Obstacle>comparingDouble(o -> o.getPosition().y)
+                    .thenComparingDouble(o -> o.getPosition().x)
+                    .thenComparingInt(o -> o.getType().getId()));
+        }
+        return landmarkDiverged;
     }
 
     /**
@@ -267,7 +297,7 @@ public class TerrainGenerator {
         float originY = (float) ((long) cy * 1024L);
         for (int i = 0; i < locals.size(); i++) {
             Obstacle o = locals.get(i);
-            globals.add(new Obstacle(o.getType(), originX + o.getPosition().x, originY + o.getPosition().y, o.isSolid()));
+            globals.add(o.withPosition(originX + o.getPosition().x, originY + o.getPosition().y));
         }
         return globals;
     }

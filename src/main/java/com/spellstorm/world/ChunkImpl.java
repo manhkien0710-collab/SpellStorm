@@ -10,9 +10,12 @@ import com.spellstorm.math.CollisionUtils;
 import com.spellstorm.math.Vector2D;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -38,6 +41,14 @@ public class ChunkImpl implements Chunk {
     private final List<Obstacle> obstacles;
     private final List<ChunkDelta.SavedPickup> persistentPickups;
     private final List<ChunkDelta.SavedEntityState> persistentEntities;
+
+    private boolean proceduralProvenanceSet = false;
+    private long proceduralWorldSeed = 0L;
+    private int proceduralGenerationVersion = 0;
+    private int proceduralTemplateVersion = 0;
+    private boolean landmarkLayoutDiverged = false;
+    private final Set<Long> appliedRemovedObstacleIds = new HashSet<>(4);
+    private final BitSet appliedLegacyRemovedIndices = new BitSet();
 
     private List<Obstacle> cachedWorldObstacles;
     private long cachedOriginX = Long.MIN_VALUE;
@@ -153,7 +164,7 @@ public class ChunkImpl implements Chunk {
         List<Obstacle> list = new ArrayList<>(obstacles.size());
         for (int i = 0; i < obstacles.size(); i++) {
             Obstacle o = obstacles.get(i);
-            list.add(new Obstacle(o.getType(), chunkOriginX + o.getPosition().x, chunkOriginY + o.getPosition().y, o.isSolid()));
+            list.add(o.withPosition(chunkOriginX + o.getPosition().x, chunkOriginY + o.getPosition().y));
         }
         this.cachedWorldObstacles = Collections.unmodifiableList(list);
         return this.cachedWorldObstacles;
@@ -245,34 +256,44 @@ public class ChunkImpl implements Chunk {
         return !collidesWithLocalObstacle(localX, localY, radius);
     }
 
-    /**
-     * Applies sparse mutable player modifications from {@link ChunkDelta}:
-     * in-place tile changes, obstacle suppressions, and persistent pickups/entities.
-     */
+    void setProceduralProvenance(long worldSeed, int generationVersion, int templateVersion, boolean landmarkLayoutDiverged) {
+        this.proceduralProvenanceSet = true;
+        this.proceduralWorldSeed = worldSeed;
+        this.proceduralGenerationVersion = generationVersion;
+        this.proceduralTemplateVersion = templateVersion;
+        this.landmarkLayoutDiverged = landmarkLayoutDiverged;
+    }
+
     @Override
-    public void applyDelta(ChunkDelta delta) {
-        if (delta == null || delta.isEmpty()) {
-            return;
-        }
+    public boolean hasProceduralProvenance() {
+        return proceduralProvenanceSet;
+    }
 
-        // Apply tile modifications
-        if (!delta.getTileModifications().isEmpty()) {
-            for (Map.Entry<Short, Byte> entry : delta.getTileModifications().entrySet()) {
-                int idx = entry.getKey() & 0xFFFF;
-                if (idx >= 0 && idx < TILE_COUNT) {
-                    tiles[idx] = entry.getValue();
-                    int lx = idx & (CHUNK_TILES - 1);
-                    int ly = idx >>> 5;
-                    bumpBorderVersionsForLocalTile(lx, ly);
-                }
-            }
-            renderCacheDirty = true;
-        }
+    public boolean hasLandmarkLayoutDivergence() {
+        return landmarkLayoutDiverged;
+    }
 
-        // Suppress removed obstacles in descending index order to prevent index shifting
+    public long getProceduralWorldSeed() {
+        return proceduralWorldSeed;
+    }
+
+    public int getProceduralGenerationVersion() {
+        return proceduralGenerationVersion;
+    }
+
+    public int getProceduralTemplateVersion() {
+        return proceduralTemplateVersion;
+    }
+
+    public boolean removeObstacleByStableId(long stableId) {
+        if (stableId == Obstacle.NO_STABLE_ID) {
+            return false;
+        }
+        appliedRemovedObstacleIds.add(stableId);
         boolean anyRemoved = false;
         for (int i = obstacles.size() - 1; i >= 0; i--) {
-            if (delta.isObstacleRemoved(i)) {
+            Obstacle obs = obstacles.get(i);
+            if (obs != null && obs.getStableId() == stableId) {
                 obstacles.remove(i);
                 anyRemoved = true;
             }
@@ -280,16 +301,155 @@ public class ChunkImpl implements Chunk {
         if (anyRemoved) {
             cachedWorldObstacles = null;
         }
+        return anyRemoved;
+    }
 
-        // Restore persistent pickups and entities
-        if (!delta.getPersistentPickups().isEmpty()) {
+    public Set<Long> getAppliedRemovedObstacleIds() {
+        return Collections.unmodifiableSet(appliedRemovedObstacleIds);
+    }
+
+    /**
+     * Applies sparse mutable modifications from {@link ChunkDelta} to this chunk.
+     * Enforces versioned identity & validation via {@link #applyDeltaWithResult(ChunkDelta)}.
+     */
+    @Override
+    public void applyDelta(ChunkDelta delta) {
+        applyDeltaWithResult(delta);
+    }
+
+    @Override
+    public ChunkDeltaResult applyDeltaWithResult(ChunkDelta delta) {
+        if (delta == null || delta.isEmpty()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Null or empty delta");
+        }
+        int schema = delta.getSchemaVersion();
+        if (schema < ChunkDelta.LEGACY_SCHEMA_VERSION || schema > ChunkDelta.CURRENT_SCHEMA_VERSION) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_UNSUPPORTED_SCHEMA,
+                    ChunkDelta.frozenCopyOf(delta),
+                    "Unsupported ChunkDelta schemaVersion=" + schema);
+        }
+        if (delta.getChunkKey() != this.chunkKey) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_CHUNK_MISMATCH,
+                    ChunkDelta.frozenCopyOf(delta),
+                    "ChunkKey mismatch: delta=" + ChunkKey.toString(delta.getChunkKey())
+                            + " target=" + ChunkKey.toString(this.chunkKey));
+        }
+
+        if (schema >= ChunkDelta.CURRENT_SCHEMA_VERSION) {
+            if (!delta.isWorldIdentitySpecified()) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Versioned ChunkDelta missing worldSeed/version identity");
+            }
+            if (proceduralProvenanceSet) {
+                if (delta.getWorldSeed() != proceduralWorldSeed) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "WorldSeed mismatch: delta=" + delta.getWorldSeed() + " chunk=" + proceduralWorldSeed);
+                }
+                if (delta.getGenerationVersion() != proceduralGenerationVersion) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "GenerationVersion mismatch: delta=" + delta.getGenerationVersion()
+                                    + " chunk=" + proceduralGenerationVersion);
+                }
+                if (delta.getTemplateVersion() != proceduralTemplateVersion) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_TEMPLATE_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "TemplateVersion mismatch: delta=" + delta.getTemplateVersion()
+                                    + " chunk=" + proceduralTemplateVersion);
+                }
+            }
+        } else {
+            if (delta.getLegacyProvenance() == ChunkDelta.LegacyProvenance.PRE_LANDMARK_LAYOUT) {
+                if (proceduralProvenanceSet && delta.getWorldSeed() != proceduralWorldSeed) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_SEED_MISMATCH,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy delta seed mismatch: delta=" + delta.getWorldSeed() + " chunk=" + proceduralWorldSeed);
+                }
+                if (delta.hasLegacyIndexRemovals() && proceduralProvenanceSet && landmarkLayoutDiverged) {
+                    return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_INCOMPATIBLE_LEGACY,
+                            ChunkDelta.frozenCopyOf(delta),
+                            "Legacy pre-landmark index removal incompatible with landmark-altered chunk");
+                }
+            } else if (delta.hasLegacyIndexRemovals() && proceduralProvenanceSet && landmarkLayoutDiverged) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Unspecified legacy index removal quarantined on landmark-altered chunk");
+            }
+        }
+
+        // Pre-validate all tile IDs & indices before mutating chunk state
+        for (Map.Entry<Short, Byte> entry : delta.getTileModifications().entrySet()) {
+            int idx = entry.getKey() & 0xFFFF;
+            int rawId = entry.getValue() & 0xFF;
+            if (idx < 0 || idx >= TILE_COUNT || rawId > TileType.BRIDGE_V.getId()) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_TILE,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Invalid tile modification idx=" + idx + " tileId=" + rawId);
+            }
+        }
+
+        // Apply tile edits via tracked setLocalTile path (maintains RT-005 edge versions & dirty flag)
+        for (Map.Entry<Short, Byte> entry : delta.getTileModifications().entrySet()) {
+            int idx = entry.getKey() & 0xFFFF;
+            int lx = idx & (CHUNK_TILES - 1);
+            int ly = idx >>> 5;
+            setLocalTile(lx, ly, TileType.fromId(entry.getValue() & 0xFF));
+        }
+
+        boolean adaptedLegacy = false;
+        if (schema >= ChunkDelta.CURRENT_SCHEMA_VERSION) {
+            Set<Long> removedIds = delta.getRemovedObstacleIds();
+            if (!removedIds.isEmpty()) {
+                appliedRemovedObstacleIds.addAll(removedIds);
+                boolean anyRemoved = false;
+                for (int i = obstacles.size() - 1; i >= 0; i--) {
+                    Obstacle obs = obstacles.get(i);
+                    if (obs != null && obs.hasStableId() && removedIds.contains(obs.getStableId())) {
+                        obstacles.remove(i);
+                        anyRemoved = true;
+                    }
+                }
+                if (anyRemoved) {
+                    cachedWorldObstacles = null;
+                }
+            }
+        } else if (delta.hasLegacyIndexRemovals()) {
+            BitSet toRemove = delta.copyLegacyRemovedObstacleIndices();
+            toRemove.andNot(appliedLegacyRemovedIndices);
+            boolean anyRemoved = false;
+            for (int i = obstacles.size() - 1; i >= 0; i--) {
+                if (toRemove.get(i)) {
+                    Obstacle removed = obstacles.remove(i);
+                    if (removed != null && removed.hasStableId()) {
+                        appliedRemovedObstacleIds.add(removed.getStableId());
+                    }
+                    anyRemoved = true;
+                }
+            }
+            appliedLegacyRemovedIndices.or(toRemove);
+            if (anyRemoved) {
+                cachedWorldObstacles = null;
+            }
+            if (proceduralProvenanceSet) {
+                adaptedLegacy = true;
+            }
+        }
+
+        if (delta.hasPickupSnapshot()) {
             persistentPickups.clear();
             persistentPickups.addAll(delta.getPersistentPickups());
         }
-        if (!delta.getPersistentEntities().isEmpty()) {
+        if (delta.hasEntitySnapshot()) {
             persistentEntities.clear();
             persistentEntities.addAll(delta.getPersistentEntities());
         }
+
+        ChunkDeltaResult.Status okStatus = adaptedLegacy
+                ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
+                : ChunkDeltaResult.Status.APPLIED;
+        return new ChunkDeltaResult(okStatus, ChunkDelta.frozenCopyOf(delta), "Applied chunk delta cleanly");
     }
 
     public List<ChunkDelta.SavedPickup> getPersistentPickups() {

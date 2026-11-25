@@ -71,5 +71,31 @@ public interface Chunk {
         return 0L;
     }
 
+    default boolean hasProceduralProvenance() {
+        return false;
+    }
+
+    default Obstacle getObstacleByStableId(long stableId) {
+        if (stableId == Obstacle.NO_STABLE_ID) {
+            return null;
+        }
+        List<Obstacle> all = getObstacles();
+        for (int i = 0; i < all.size(); i++) {
+            Obstacle obs = all.get(i);
+            if (obs != null && obs.getStableId() == stableId) {
+                return obs;
+            }
+        }
+        return null;
+    }
+
     void applyDelta(ChunkDelta delta);
+
+    default ChunkDeltaResult applyDeltaWithResult(ChunkDelta delta) {
+        if (delta == null || delta.isEmpty()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty or null delta");
+        }
+        applyDelta(delta);
+        return new ChunkDeltaResult(ChunkDeltaResult.Status.APPLIED, ChunkDelta.frozenCopyOf(delta), "Applied via default Chunk contract");
+    }
 }

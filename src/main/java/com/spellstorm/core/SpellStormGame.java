@@ -25,9 +25,12 @@ import com.spellstorm.systems.PowerUpType;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner;
 import com.spellstorm.world.BiomeType;
 import com.spellstorm.world.Chunk;
+import com.spellstorm.world.ChunkDeltaResult;
+import com.spellstorm.world.ChunkKey;
 import com.spellstorm.world.ChunkManager;
 import com.spellstorm.world.ChunkManagerImpl;
 import com.spellstorm.world.DecoType;
+import com.spellstorm.world.InfiniteWorld;
 import com.spellstorm.world.Obstacle;
 import com.spellstorm.world.TerrainGenerator;
 import com.spellstorm.world.TileMap;
@@ -216,6 +219,8 @@ public class SpellStormGame extends Game {
             setupExplorationForestScenario(targetSession);
         } else if (cfg.hasScenario("exploration-radar")) {
             setupExplorationRadarScenario(targetSession);
+        } else if (cfg.hasScenario("debug-chunk-delta") || cfg.hasScenario("debug-chunk-delta-before")) {
+            setupDebugChunkDeltaScenario(targetSession, cfg);
         } else if (cfg.hasScenario("exploration-ruins") || cfg.hasScenario("exploration-ruins-seam")) {
             setupExplorationRuinsScenario(targetSession, cfg);
         }
@@ -264,6 +269,8 @@ public class SpellStormGame extends Game {
         if (cfg.isScenarioM5Boss() || cfg.isScenarioM5Elements()
                 || cfg.hasScenario("exploration-ruins")
                 || cfg.hasScenario("exploration-ruins-seam")
+                || cfg.hasScenario("debug-chunk-delta")
+                || cfg.hasScenario("debug-chunk-delta-before")
                 || (cfg.getScreenshotPath() != null && (cfg.isScenarioM2Prototype() || cfg.isTestBridge()))) {
             screen.getTutorialOverlay().dismiss();
         }
@@ -509,6 +516,37 @@ public class SpellStormGame extends Game {
         targetSession.getPowerUpManager().spawnPickup(playerPos.cpy().add(350.0f, -260.0f), PowerUpType.ARCANE_OVERDRIVE);
     }
 
+    private static AncientRuinsLandmarkPlanner.LandmarkInstance findPreferredRuinsLandmark(
+            TerrainGenerator gen, boolean preferNegativeSeam) {
+        if (gen == null) {
+            return null;
+        }
+        if (preferNegativeSeam) {
+            AncientRuinsLandmarkPlanner.LandmarkInstance fallbackSeam = null;
+            for (int ring = 0; ring <= 14; ring++) {
+                for (int lmy = -1 - ring; lmy <= -1; lmy++) {
+                    for (int lmx = -1 - ring; lmx <= -1; lmx++) {
+                        AncientRuinsLandmarkPlanner.LandmarkInstance candidate =
+                                AncientRuinsLandmarkPlanner.evaluateMacrocell(gen, lmx, lmy);
+                        if (candidate != null && AncientRuinsLandmarkPlanner.spansMultipleChunks(candidate)) {
+                            if (fallbackSeam == null) {
+                                fallbackSeam = candidate;
+                            }
+                            if (spansRuinsPillarAcrossSeam(candidate)) {
+                                return candidate;
+                            }
+                        }
+                    }
+                }
+            }
+            if (fallbackSeam != null) {
+                return fallbackSeam;
+            }
+            return AncientRuinsLandmarkPlanner.findNearestLandmark(gen, -1, -1, 14);
+        }
+        return AncientRuinsLandmarkPlanner.findNearestLandmark(gen, 0, 0, 14);
+    }
+
     private static void setupExplorationRuinsScenario(GameSession targetSession, EngineConfig cfg) {
         if (targetSession.getInfiniteWorld() == null) {
             return;
@@ -519,36 +557,7 @@ public class SpellStormGame extends Game {
                 : new TerrainGenerator(targetSession.getSeed());
 
         boolean preferNegativeSeam = cfg != null && cfg.hasScenario("exploration-ruins-seam");
-        AncientRuinsLandmarkPlanner.LandmarkInstance target = null;
-
-        if (preferNegativeSeam) {
-            // Locate a negative-coordinate ruins cluster straddling chunk boundaries (prefer splitting RUINS pillars)
-            AncientRuinsLandmarkPlanner.LandmarkInstance fallbackSeam = null;
-            for (int ring = 0; ring <= 14 && target == null; ring++) {
-                for (int lmy = -1 - ring; lmy <= -1 && target == null; lmy++) {
-                    for (int lmx = -1 - ring; lmx <= -1; lmx++) {
-                        AncientRuinsLandmarkPlanner.LandmarkInstance candidate =
-                                AncientRuinsLandmarkPlanner.evaluateMacrocell(gen, lmx, lmy);
-                        if (candidate != null && AncientRuinsLandmarkPlanner.spansMultipleChunks(candidate)) {
-                            if (fallbackSeam == null) {
-                                fallbackSeam = candidate;
-                            }
-                            if (spansRuinsPillarAcrossSeam(candidate)) {
-                                target = candidate;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            if (target == null) {
-                target = (fallbackSeam != null)
-                        ? fallbackSeam
-                        : AncientRuinsLandmarkPlanner.findNearestLandmark(gen, -1, -1, 14);
-            }
-        } else {
-            target = AncientRuinsLandmarkPlanner.findNearestLandmark(gen, 0, 0, 14);
-        }
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, preferNegativeSeam);
 
         if (target == null) {
             return;
@@ -633,6 +642,115 @@ public class SpellStormGame extends Game {
             targetSession.getExperienceSystem().spawnPickup(new Vector2D(ax + 150.0f, ay + 135.0f), 10);
             targetSession.getPowerUpManager().spawnPickup(new Vector2D(ax + 116.0f, ay - 112.0f), PowerUpType.ARCANE_OVERDRIVE);
         }
+    }
+
+    /**
+     * Phase F.1 opt-in debug verification scenario: removes one SW RUINS pillar by procedural stableId,
+     * edits its underlying tile to STONE across a negative seam chunk, forces real LRU chunk eviction,
+     * reloads the chunk, and places the player to inspect and traverse the persisted gap cleanly.
+     */
+    private static void setupDebugChunkDeltaScenario(GameSession targetSession, EngineConfig cfg) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null) {
+            return;
+        }
+        ChunkManager cm = world.getChunkManager();
+        TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
+                ? cmi.getTerrainGenerator()
+                : new TerrainGenerator(targetSession.getSeed());
+
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, true);
+        if (target == null) {
+            return;
+        }
+
+        AncientRuinsLandmarkPlanner.LandmarkProp swPillar = null;
+        AncientRuinsLandmarkPlanner.LandmarkProp nwPillar = null;
+        for (AncientRuinsLandmarkPlanner.LandmarkProp p : target.getProps()) {
+            if ("pillar_sw".equals(p.getSlotKey())) {
+                swPillar = p;
+            } else if ("pillar_nw".equals(p.getSlotKey())) {
+                nwPillar = p;
+            }
+        }
+        if (swPillar == null) {
+            return;
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float ax = (float) (target.getAnchorGlobalPxX() - originX);
+        float ay = (float) (target.getAnchorGlobalPxY() - originY);
+        float swWorldX = (float) (swPillar.getGlobalPxX() - originX);
+        float swWorldY = (float) (swPillar.getGlobalPxY() - originY);
+        int swCx = swPillar.getOwnerChunkX();
+        int swCy = swPillar.getOwnerChunkY();
+        int tileGx = Math.floorDiv((int) swPillar.getGlobalPxX(), (int) TileMap.TILE_SIZE);
+        int tileGy = Math.floorDiv((int) swPillar.getGlobalPxY(), (int) TileMap.TILE_SIZE);
+
+        GameCamera camera = targetSession.getCamera();
+        camera.setZoom(cfg != null && cfg.hasScenario("ruins-zoom-min")
+                ? GameCamera.MIN_ZOOM
+                : (cfg != null && cfg.hasScenario("ruins-zoom-max") ? GameCamera.MAX_ZOOM : GameCamera.DEFAULT_ZOOM));
+
+        if (cfg != null && cfg.hasScenario("debug-chunk-delta-before")) {
+            targetSession.getPlayer().setPosition(new Vector2D(ax - 12.0f, ay + 96.0f));
+            camera.setCenter(ax - 24.0f, ay + 16.0f);
+            cm.updateStreaming(targetSession.getPlayer().getPosition(), camera);
+            System.out.printf(
+                    "[DebugChunkDelta] BEFORE seed=%d landmark=0x%016X targetProp=0x%016X chunk=(%d,%d) tile=(%d,%d)=%s blocked=%s%n",
+                    targetSession.getSeed(), target.getLandmarkId(), swPillar.getStableId(),
+                    swCx, swCy, tileGx, tileGy, world.getTile(tileGx, tileGy),
+                    !world.isTraversable(swWorldX, swWorldY - 10.0f, 12.0f));
+            return;
+        }
+
+        // 1. Load target chunk, verify pre-mutation state & apply F.1 stable-ID removal + tracked STONE tile edit
+        Chunk initialChunk = cm.getChunk(swCx, swCy);
+        int beforeCount = initialChunk.getObstacleCount();
+        long swId = swPillar.getStableId();
+        long nwId = nwPillar != null ? nwPillar.getStableId() : Obstacle.NO_STABLE_ID;
+        Obstacle swObs = initialChunk.getObstacleByStableId(swId);
+
+        ChunkDeltaResult rem1 = world.recordObstacleRemoval(swObs);
+        ChunkDeltaResult rem2 = cm.recordObstacleRemoval(ChunkKey.of(swCx, swCy), swId); // idempotent repeat
+        ChunkDeltaResult tileRes = world.recordTileEdit(tileGx, tileGy, TileType.STONE);
+        int afterImmediateCount = initialChunk.getObstacleCount();
+
+        // 2. Evict chunk from bounded LRU cache by streaming distant coordinates past capacity
+        for (int step = 1; step <= 8 && cm.peekLoadedChunk(swCx, swCy) != null; step++) {
+            float farX = step * 16_384.0f;
+            float farY = step * 16_384.0f;
+            camera.setCenter(farX, farY);
+            cm.updateStreaming(new Vector2D(farX, farY), camera);
+        }
+        boolean evicted = (cm.peekLoadedChunk(swCx, swCy) == null);
+
+        // 3. Reload chunk by streaming back to courtyard and inspect persisted post-reload state
+        boolean stepOntoGap = cfg != null && cfg.hasScenario("debug-chunk-delta-walk");
+        Vector2D playerPos = stepOntoGap
+                ? new Vector2D(swWorldX, swWorldY - 10.0f)
+                : new Vector2D(ax - 12.0f, ay + 96.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        camera.setCenter(ax - 24.0f, ay + 16.0f);
+        cm.updateStreaming(playerPos, camera);
+
+        Chunk reloadedChunk = cm.getChunk(swCx, swCy);
+        int reloadedCount = reloadedChunk.getObstacleCount();
+        boolean targetAbsent = (reloadedChunk.getObstacleByStableId(swId) == null);
+        boolean nwIntact = (nwId == Obstacle.NO_STABLE_ID || reloadedChunk.getObstacleByStableId(nwId) != null);
+        TileType reloadedTile = world.getTile(tileGx, tileGy);
+        boolean gapTraversable = world.isTraversable(swWorldX, swWorldY - 10.0f, 12.0f);
+
+        System.out.printf(
+                "[DebugChunkDelta] seed=%d landmark=0x%016X targetSlot=%s stableId=0x%016X nwStableId=0x%016X chunk=(%d,%d) "
+                        + "tile=(%d,%d)->%s remStatus=%s/%s tileStatus=%s counts=%d->%d(reloaded=%d) evicted=%s "
+                        + "targetAbsent=%s nwIntact=%s gapTraversable=%s deltas=%d%n",
+                targetSession.getSeed(), target.getLandmarkId(), swPillar.getSlotKey(), swId, nwId,
+                swCx, swCy, tileGx, tileGy, reloadedTile,
+                rem1.getStatus(), rem2.getStatus(), tileRes.getStatus(),
+                beforeCount, afterImmediateCount, reloadedCount,
+                evicted, targetAbsent, nwIntact, gapTraversable, cm.getDeltaCount());
     }
 
     private static boolean spansRuinsPillarAcrossSeam(AncientRuinsLandmarkPlanner.LandmarkInstance landmark) {

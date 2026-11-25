@@ -232,7 +232,7 @@ public class AncientRuinsLandmarkTest {
     }
 
     @Test
-    @DisplayName("LRU Eviction + Reload & ChunkDelta obstacle removal compatibility")
+    @DisplayName("LRU Eviction + Reload & F.1 versioned stable-ID ChunkDelta compatibility")
     void testLruEvictionReloadAndChunkDeltaCompatibility() {
         long seed = 20261115L;
         TerrainGenerator gen = new TerrainGenerator(seed);
@@ -245,27 +245,29 @@ public class AncientRuinsLandmarkTest {
                 .orElseThrow();
         int targetCx = pillar.getOwnerChunkX();
         int targetCy = pillar.getOwnerChunkY();
+        long targetStableId = pillar.getStableId();
+        assertNotEquals(Obstacle.NO_STABLE_ID, targetStableId);
 
         ChunkManagerImpl cm = new ChunkManagerImpl(seed, ChunkManager.MIN_CACHE_CAPACITY);
         Chunk loaded = cm.getChunk(targetCx, targetCy);
         int initialCount = loaded.getObstacleCount();
 
-        int targetIdx = -1;
-        for (int i = 0; i < initialCount; i++) {
-            if (loaded.getObstacle(i).getType() == DecoType.RUINS) {
-                targetIdx = i;
-                break;
-            }
-        }
-        assertTrue(targetIdx >= 0);
+        Obstacle targetObs = loaded.getObstacleByStableId(targetStableId);
+        assertNotNull(targetObs, "Loaded landmark chunk must carry exact procedural stableId on RUINS prop");
 
-        ChunkDelta delta = new ChunkDelta(ChunkKey.of(targetCx, targetCy));
-        delta.recordObstacleRemoved(targetIdx);
-        cm.saveDelta(delta);
-        loaded.applyDelta(delta);
+        // Record removal via F.1 stable-ID API and confirm unproven legacy index delta on landmark chunk is quarantined
+        ChunkDelta unknownLegacy = new ChunkDelta(ChunkKey.of(targetCx, targetCy));
+        unknownLegacy.recordObstacleRemoved(0);
+        ChunkDeltaResult legacyRes = cm.saveDeltaWithResult(unknownLegacy);
+        assertEquals(ChunkDeltaResult.Status.QUARANTINED_UNKNOWN_LEGACY, legacyRes.getStatus());
+        assertEquals(initialCount, loaded.getObstacleCount(), "Quarantined legacy delta must leave chunk untouched");
+
+        ChunkDeltaResult removeRes = cm.recordObstacleRemoval(ChunkKey.of(targetCx, targetCy), targetStableId);
+        assertTrue(removeRes.isAccepted());
         assertEquals(initialCount - 1, loaded.getObstacleCount());
+        assertNull(loaded.getObstacleByStableId(targetStableId));
 
-        // Stream through two far locations via updateStreaming to push loaded chunks well past MIN_CACHE_CAPACITY (32)
+        // Stream through distant locations via updateStreaming to push loaded chunks well past MIN_CACHE_CAPACITY (32)
         GameCamera farCam = new GameCamera(1280.0f, 720.0f);
         farCam.setClampingEnabled(false);
         farCam.setZoom(GameCamera.DEFAULT_ZOOM);
@@ -276,11 +278,12 @@ public class AncientRuinsLandmarkTest {
         }
         assertNull(cm.peekLoadedChunk(targetCx, targetCy), "LRU cache should have evicted landmark chunk");
 
-        // Reload and verify deterministic regeneration + ChunkDelta parity
+        // Reload and verify deterministic regeneration + versioned ChunkDelta stable-ID parity
         Chunk reloaded = cm.getChunk(targetCx, targetCy);
         assertNotNull(reloaded);
         assertEquals(initialCount - 1, reloaded.getObstacleCount(),
-                "Evicted & reloaded landmark chunk must preserve exact obstacle index order + ChunkDelta removal");
+                "Evicted & reloaded landmark chunk must preserve exact obstacle count + F.1 stable-ID removal");
+        assertNull(reloaded.getObstacleByStableId(targetStableId));
 
         // Verify RT-005 cross-seam invalidation still works cleanly with InfiniteWorld active
         InfiniteWorld world = new InfiniteWorld(cm);

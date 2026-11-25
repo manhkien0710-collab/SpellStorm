@@ -136,6 +136,40 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         return chunk.getLocalTile(lx, ly);
     }
 
+    /**
+     * Authoritative tracked tile mutation helper routing through {@link ChunkManager#recordTileEdit}.
+     * Updates both session persistence and any resident chunk cache cleanly.
+     */
+    public ChunkDeltaResult recordTileEdit(int globalTileX, int globalTileY, TileType newTile) {
+        int cx = Math.floorDiv(globalTileX, Chunk.CHUNK_TILES);
+        int cy = Math.floorDiv(globalTileY, Chunk.CHUNK_TILES);
+        int lx = Math.floorMod(globalTileX, Chunk.CHUNK_TILES);
+        int ly = Math.floorMod(globalTileY, Chunk.CHUNK_TILES);
+        return chunkManager.recordTileEdit(cx, cy, lx, ly, newTile);
+    }
+
+    /**
+     * Authoritative obstacle removal helper requiring a procedural stable ID on {@code obstacle}.
+     * Updates both session persistence and resident chunk visuals/colliders immediately.
+     */
+    public ChunkDeltaResult recordObstacleRemoval(Obstacle obstacle) {
+        if (obstacle == null || !obstacle.hasStableId()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_MISSING_STABLE_ID, null,
+                    "Obstacle does not carry a stable procedural ID");
+        }
+        if (chunkManager instanceof ChunkManagerImpl impl) {
+            Chunk owner = impl.findLoadedChunkByObstacleId(obstacle.getStableId());
+            if (owner != null) {
+                return chunkManager.recordObstacleRemoval(owner.getChunkKey(), obstacle.getStableId());
+            }
+        }
+        long gx = (long) Math.floor(obstacle.getPosition().x) + chunkManager.getOriginShiftX();
+        long gy = (long) Math.floor(obstacle.getPosition().y) + chunkManager.getOriginShiftY();
+        int cx = (int) Math.floorDiv(gx, (long) Chunk.CHUNK_SIZE_PX);
+        int cy = (int) Math.floorDiv(gy, (long) Chunk.CHUNK_SIZE_PX);
+        return chunkManager.recordObstacleRemoval(ChunkKey.of(cx, cy), obstacle.getStableId());
+    }
+
     @Override
     public Chunk peekLoadedChunk(int cx, int cy) {
         return chunkManager.peekLoadedChunk(cx, cy);

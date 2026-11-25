@@ -262,6 +262,8 @@ public class GameSession implements FloatingOriginAware {
         camera.setZoom(GameCamera.DEFAULT_ZOOM);
         camera.setCenter(player.getPosition().x, player.getPosition().y);
         if (infiniteWorld != null) {
+            infiniteWorld.clearCache();
+            infiniteWorld.getChunkManager().resetSession();
             infiniteWorld.getChunkManager().updateStreaming(player.getPosition(), camera);
         }
 

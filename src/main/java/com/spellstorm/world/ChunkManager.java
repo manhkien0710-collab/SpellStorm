@@ -106,14 +106,57 @@ public interface ChunkManager extends FloatingOriginAware {
     void setCacheCapacity(int capacity);
 
     /**
-     * Mutable state delta management.
+     * Mutable state delta management (Phase F.1 versioned lifecycle + snapshot ownership).
      */
     ChunkDelta getDelta(long chunkKey);
 
     void saveDelta(ChunkDelta delta);
 
+    default ChunkDeltaResult saveDeltaWithResult(ChunkDelta delta) {
+        saveDelta(delta);
+        if (delta == null || delta.isEmpty()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null, "Empty or null delta");
+        }
+        return new ChunkDeltaResult(ChunkDeltaResult.Status.APPLIED, ChunkDelta.frozenCopyOf(delta), "Saved via default ChunkManager");
+    }
+
+    default ChunkDeltaResult mergeDelta(ChunkDelta patch) {
+        return saveDeltaWithResult(patch);
+    }
+
+    default ChunkDeltaResult recordTileEdit(int cx, int cy, int lx, int ly, TileType newTile) {
+        return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA, null, "recordTileEdit unsupported");
+    }
+
+    default ChunkDeltaResult recordObstacleRemoval(long chunkKey, long obstacleStableId) {
+        return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_MISSING_STABLE_ID, null, "recordObstacleRemoval unsupported");
+    }
+
+    default ChunkDeltaResult recordObstacleRemoval(Chunk chunk, Obstacle obstacle) {
+        if (chunk == null || obstacle == null || !obstacle.hasStableId()) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_MISSING_STABLE_ID, null,
+                    "Obstacle lacks valid procedural stable identity");
+        }
+        return recordObstacleRemoval(chunk.getChunkKey(), obstacle.getStableId());
+    }
+
+    default java.util.Map<Long, ChunkDelta> getQuarantinedDeltas() {
+        return java.util.Collections.emptyMap();
+    }
+
+    default int getDeltaCount() {
+        return 0;
+    }
+
     /**
-     * Clears all cached chunks and buffers.
+     * Clears transient resident chunks only; preserved session deltas remain intact for reload.
      */
     void clear();
+
+    /**
+     * Explicitly resets session persistence state (session deltas, quarantined entries, and resident cache).
+     */
+    default void resetSession() {
+        clear();
+    }
 }

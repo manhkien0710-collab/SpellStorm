@@ -80,12 +80,21 @@ public final class AncientRuinsLandmarkPlanner {
         private final long globalPxY;
         private final DecoType type;
         private final boolean solid;
+        private final String slotKey;
+        private final long stableId;
 
         public LandmarkProp(long globalPxX, long globalPxY, DecoType type, boolean solid) {
+            this(globalPxX, globalPxY, type, solid, "", Obstacle.NO_STABLE_ID);
+        }
+
+        public LandmarkProp(long globalPxX, long globalPxY, DecoType type, boolean solid,
+                            String slotKey, long stableId) {
             this.globalPxX = globalPxX;
             this.globalPxY = globalPxY;
             this.type = Objects.requireNonNull(type, "DecoType cannot be null");
             this.solid = solid;
+            this.slotKey = slotKey != null ? slotKey : "";
+            this.stableId = stableId;
         }
 
         public long getGlobalPxX() {
@@ -104,6 +113,14 @@ public final class AncientRuinsLandmarkPlanner {
             return solid;
         }
 
+        public String getSlotKey() {
+            return slotKey;
+        }
+
+        public long getStableId() {
+            return stableId;
+        }
+
         public int getOwnerChunkX() {
             return (int) Math.floorDiv(globalPxX, (long) Chunk.CHUNK_SIZE_PX);
         }
@@ -119,7 +136,7 @@ public final class AncientRuinsLandmarkPlanner {
         public Obstacle toLocalObstacle(int cx, int cy) {
             float localX = (float) (globalPxX - (long) cx * (long) Chunk.CHUNK_SIZE_PX);
             float localY = (float) (globalPxY - (long) cy * (long) Chunk.CHUNK_SIZE_PX);
-            return new Obstacle(type, localX, localY, solid);
+            return new Obstacle(type, localX, localY, solid, stableId);
         }
     }
 
@@ -363,38 +380,44 @@ public final class AncientRuinsLandmarkPlanner {
                 centerBiome
         );
 
-        List<LandmarkProp> props = buildClusterProps(ax, ay, variant);
+        List<LandmarkProp> props = buildClusterProps(generator.getWorldSeed(), landmarkId, ax, ay, variant);
         return new LandmarkInstance(landmarkId, lmx, lmy, ax, ay, variant, centerBiome, floorDecal, props);
     }
 
-    private static List<LandmarkProp> buildClusterProps(long ax, long ay, int variant) {
+    private static LandmarkProp createLandmarkProp(long worldSeed, long landmarkId, String slotKey,
+                                                   long globalPxX, long globalPxY, DecoType type, boolean solid) {
+        long stableId = ChunkSeeder.computeLandmarkPropId(worldSeed, TEMPLATE_VERSION, landmarkId, slotKey, type.getId());
+        return new LandmarkProp(globalPxX, globalPxY, type, solid, slotKey, stableId);
+    }
+
+    private static List<LandmarkProp> buildClusterProps(long worldSeed, long landmarkId, long ax, long ay, int variant) {
         List<LandmarkProp> props = new ArrayList<>(12);
         long sx = ((variant & 1) == 0) ? 1L : -1L;
         boolean altFoliage = ((variant >> 1) & 1) != 0;
 
         // Four corner ruined rune pillars (DecoType.RUINS: r=14, offY=-10), leaving clear N/S (84 px) & E/W (92 px) corridors
-        props.add(new LandmarkProp(ax - 56L, ay - 46L, DecoType.RUINS, true));
-        props.add(new LandmarkProp(ax + 56L, ay - 46L, DecoType.RUINS, true));
-        props.add(new LandmarkProp(ax - 56L, ay + 74L, DecoType.RUINS, true));
-        props.add(new LandmarkProp(ax + 56L, ay + 74L, DecoType.RUINS, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "pillar_nw", ax - 56L, ay - 46L, DecoType.RUINS, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "pillar_ne", ax + 56L, ay - 46L, DecoType.RUINS, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "pillar_sw", ax - 56L, ay + 74L, DecoType.RUINS, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "pillar_se", ax + 56L, ay + 74L, DecoType.RUINS, true));
 
         // Flanking collapsed mossy rune boulders (DecoType.ROCK_LARGE: r=14, offY=-6), diagonally mirrored by variant
-        props.add(new LandmarkProp(ax - sx * 108L, ay - 62L, DecoType.ROCK_LARGE, true));
-        props.add(new LandmarkProp(ax + sx * 108L, ay + 82L, DecoType.ROCK_LARGE, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "rock_large_nw", ax - sx * 108L, ay - 62L, DecoType.ROCK_LARGE, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "rock_large_se", ax + sx * 108L, ay + 82L, DecoType.ROCK_LARGE, true));
 
         // Flanking outer weathered rocks (DecoType.ROCK: r=9, offY=-4)
-        props.add(new LandmarkProp(ax + sx * 98L, ay - 82L, DecoType.ROCK, true));
-        props.add(new LandmarkProp(ax - sx * 102L, ay + 98L, DecoType.ROCK, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "rock_outer_ne", ax + sx * 98L, ay - 82L, DecoType.ROCK, true));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "rock_outer_sw", ax - sx * 102L, ay + 98L, DecoType.ROCK, true));
 
         // Overgrown non-solid courtyard flora hugging masonry edges without narrowing gates (>= 50 px apart)
-        props.add(new LandmarkProp(ax - sx * 64L, ay - 96L, DecoType.BUSH, false));
-        props.add(new LandmarkProp(ax + sx * 64L, ay + 124L, DecoType.BUSH, false));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "bush_north", ax - sx * 64L, ay - 96L, DecoType.BUSH, false));
+        props.add(createLandmarkProp(worldSeed, landmarkId, "bush_south", ax + sx * 64L, ay + 124L, DecoType.BUSH, false));
         if (!altFoliage) {
-            props.add(new LandmarkProp(ax + sx * 128L, ay - 42L, DecoType.BUSH, false));
-            props.add(new LandmarkProp(ax - sx * 120L, ay + 48L, DecoType.LOG, false));
+            props.add(createLandmarkProp(worldSeed, landmarkId, "foliage_east", ax + sx * 128L, ay - 42L, DecoType.BUSH, false));
+            props.add(createLandmarkProp(worldSeed, landmarkId, "foliage_west", ax - sx * 120L, ay + 48L, DecoType.LOG, false));
         } else {
-            props.add(new LandmarkProp(ax - sx * 120L, ay + 48L, DecoType.BUSH, false));
-            props.add(new LandmarkProp(ax + sx * 128L, ay - 42L, DecoType.LOG, false));
+            props.add(createLandmarkProp(worldSeed, landmarkId, "foliage_west", ax - sx * 120L, ay + 48L, DecoType.BUSH, false));
+            props.add(createLandmarkProp(worldSeed, landmarkId, "foliage_east", ax + sx * 128L, ay - 42L, DecoType.LOG, false));
         }
 
         props.sort(Comparator.comparingLong(LandmarkProp::getGlobalPxY)

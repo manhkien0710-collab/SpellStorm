@@ -14,6 +14,8 @@ import java.util.Objects;
  */
 public final class Obstacle {
 
+    public static final long NO_STABLE_ID = 0L;
+
     private final DecoType type;
     private final Vector2D position;
     private final Vector2D collisionCenter;
@@ -21,15 +23,25 @@ public final class Obstacle {
     private final Vector2D collisionOffset;
     private final Rectangle visualBounds;
     private final boolean isSolid;
+    private final long stableId;
 
     public Obstacle(DecoType type, Vector2D position, boolean solid) {
-        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f, solid);
+        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f, solid, NO_STABLE_ID);
+    }
+
+    public Obstacle(DecoType type, Vector2D position, boolean solid, long stableId) {
+        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f, solid, stableId);
     }
 
     public Obstacle(DecoType type, float posX, float posY, boolean solid) {
+        this(type, posX, posY, solid, NO_STABLE_ID);
+    }
+
+    public Obstacle(DecoType type, float posX, float posY, boolean solid, long stableId) {
         this.type = Objects.requireNonNull(type, "DecoType cannot be null");
         this.position = new Vector2D(posX, posY);
         this.isSolid = solid;
+        this.stableId = stableId;
 
         this.collisionOffset = type.getCollisionOffset();
         this.collisionRadius = solid ? type.getDefaultCollisionRadius() : 0.0f;
@@ -41,11 +53,11 @@ public final class Obstacle {
     }
 
     public Obstacle(DecoType type, Vector2D position) {
-        this(type, position, type != null && type.isDefaultSolid());
+        this(type, position, type != null && type.isDefaultSolid(), NO_STABLE_ID);
     }
 
     public Obstacle(DecoType type, float posX, float posY) {
-        this(type, posX, posY, type != null && type.isDefaultSolid());
+        this(type, posX, posY, type != null && type.isDefaultSolid(), NO_STABLE_ID);
     }
 
     public DecoType getType() {
@@ -74,6 +86,21 @@ public final class Obstacle {
 
     public boolean isSolid() {
         return isSolid;
+    }
+
+    public long getStableId() {
+        return stableId;
+    }
+
+    public boolean hasStableId() {
+        return stableId != NO_STABLE_ID;
+    }
+
+    /**
+     * Returns a copy of this obstacle translated to the supplied coordinates while preserving identity.
+     */
+    public Obstacle withPosition(float newPosX, float newPosY) {
+        return new Obstacle(type, newPosX, newPosY, isSolid, stableId);
     }
 
     /**
@@ -106,13 +133,14 @@ public final class Obstacle {
         Obstacle obstacle = (Obstacle) o;
         return Float.compare(obstacle.collisionRadius, collisionRadius) == 0 &&
                 isSolid == obstacle.isSolid &&
+                stableId == obstacle.stableId &&
                 type == obstacle.type &&
                 Objects.equals(position, obstacle.position);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(type, position, collisionRadius, isSolid);
+        return Objects.hash(type, position, collisionRadius, isSolid, stableId);
     }
 
     @Override
@@ -122,6 +150,7 @@ public final class Obstacle {
                 ", pos=" + position +
                 ", colRadius=" + collisionRadius +
                 ", solid=" + isSolid +
+                (hasStableId() ? ", stableId=0x" + Long.toHexString(stableId) : "") +
                 '}';
     }
 }
