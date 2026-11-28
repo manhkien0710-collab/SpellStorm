@@ -67,6 +67,7 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     private final List<AncientRuinsLandmarkPlanner.VisibleFloorDecal> unmodifiableVisibleFloorDecals =
             Collections.unmodifiableList(cachedVisibleFloorDecals);
     private final Rectangle floorDecalCullScratch = new Rectangle();
+    private final Rectangle obstacleCullScratch = new Rectangle();
 
     public InfiniteWorld(ChunkManager chunkManager) {
         this(chunkManager, null);
@@ -173,6 +174,41 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
     @Override
     public Chunk peekLoadedChunk(int cx, int cy) {
         return chunkManager.peekLoadedChunk(cx, cy);
+    }
+
+    @Override
+    public TileType peekStoredTileOverride(int cx, int cy, int lx, int ly) {
+        return chunkManager.peekStoredTileOverride(cx, cy, lx, ly);
+    }
+
+    @Override
+    public long peekStoredDeltaBorderVersion(int cx, int cy, int edgeDir) {
+        return chunkManager.peekStoredDeltaBorderVersion(cx, cy, edgeDir);
+    }
+
+    /**
+     * Exports a sparse, immutable {@link WorldSaveSnapshot} bound to this infinite world's seed
+     * and procedural/landmark versions. Contains ONLY edited chunks.
+     */
+    public WorldSaveSnapshot exportWorldSaveSnapshot() {
+        long seed = terrainGenerator != null ? terrainGenerator.getWorldSeed() : 0L;
+        return new WorldSaveSnapshot(
+                seed,
+                TerrainGenerator.GENERATION_VERSION,
+                AncientRuinsLandmarkPlanner.TEMPLATE_VERSION,
+                ChunkDelta.CURRENT_SCHEMA_VERSION,
+                chunkManager.exportDeltaSnapshots());
+    }
+
+    /**
+     * Atomically validates and imports a {@link WorldSaveSnapshot} into the backing {@link ChunkManager}.
+     */
+    public WorldSaveResult importWorldSaveSnapshot(WorldSaveSnapshot snapshot) {
+        WorldSaveResult res = chunkManager.importDeltaSnapshots(snapshot);
+        if (res.isSuccess()) {
+            cachedVisibleObstacles.clear();
+        }
+        return res;
     }
 
     @Override
@@ -404,7 +440,7 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
             List<Obstacle> worldObstacles = chunk.getWorldObstacles(originX, originY);
             for (int j = 0; j < worldObstacles.size(); j++) {
                 Obstacle obs = worldObstacles.get(j);
-                if (camera == null || camera.isVisible(obs.getVisualBounds())) {
+                if (camera == null || camera.isVisible(obs.computeEffectiveVisualBounds(obstacleCullScratch))) {
                     cachedVisibleObstacles.add(obs);
                 }
             }

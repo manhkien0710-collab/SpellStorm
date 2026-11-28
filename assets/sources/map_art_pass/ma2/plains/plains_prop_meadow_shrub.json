@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "name": "plains_meadow_shrub",
+  "canvas": [
+    32,
+    28
+  ],
+  "pivot": [
+    16,
+    28
+  ],
+  "palette": {
+    "o": "#14101a",
+    "D": "#2c4d26",
+    "d": "#3e6b2d",
+    "m": "#588c38",
+    "l": "#73ab46",
+    "L": "#94c958",
+    "h": "#b5e077",
+    "K": "#3b2619",
+    "k": "#543825",
+    "b": "#734e34",
+    "y": "#d19c26",
+    "Y": "#f2cb4b",
+    "W": "#f2eedc",
+    "v": "#7a5b9c",
+    "V": "#a784cc"
+  },
+  "frames": [
+    {
+      "name": "plains_meadow_shrub",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................oo..............",
+        "..............oohho.............",
+        "........oooooohhhhoooo..........",
+        ".......ohhhhhhhhhhLLLloo........",
+        ".......ohhhhhhhhhWLLlllDo.......",
+        ".....ooohhhhhhhLWYWlllmDo.......",
+        "....ohhhhhYhhhhLLlllmmlDDo......",
+        "....ohhhhyYyLLhhhDmlmmlmmDo.....",
+        "....ohhhhhhhhhhLLDmDDDdmmDDo....",
+        "....ohhhLLhhhhhLLLllmDDdddDo....",
+        "....ooLhLLhhLLLlllmlmVDddDDoo...",
+        "...ohhhLllhLLLlllmmmvVddDmmDDo..",
+        "...ohhhlllmLWllmmmmdDdDDDdddDo..",
+        "....ohlllmDlylmmmdddDDDDDdDDo...",
+        "....oLLLlDlllmmmdddDDDDDdDDDo...",
+        "....oLLllmDDDDDddDDDDDDDDDDDDo..",
+        "....oDllmmllllmdDdddDDDDDDDDDo..",
+        "....oDlmDmdDmmmDDddDDDDDDDDDo...",
+        "....oDDoDDdDmdmDDDDDDDDDoooo....",
+        ".....oo.odDDDDbDDDDoodDDo.......",
+        "........okKoookbbkDooKko........",
+        ".........oo..oKKKKo..oo.........",
+        "..............oooo..............",
+        "................................"
+      ]
+    }
+  ]
+}

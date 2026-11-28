@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "forest_mossy_boulder",
+  "canvas": [
+    32,
+    28
+  ],
+  "pivot": [
+    16,
+    28
+  ],
+  "palette": {
+    "o": "#14101a",
+    "i": "#18262e",
+    "v": "#1f3834",
+    "D": "#284d35",
+    "d": "#366638",
+    "m": "#4f803c",
+    "l": "#6ea145",
+    "L": "#91bd4f",
+    "h": "#b3d665",
+    "s": "#565a6e",
+    "S": "#7b8099",
+    "r": "#9aa1b8"
+  },
+  "frames": [
+    {
+      "name": "forest_mossy_boulder",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "...........oooo.................",
+        ".........oohhhLoo...............",
+        "........ohhLLLLlmo..............",
+        ".......ohLLlllmmmdooooo.........",
+        ".......oLllmmmdDdvSSSSso........",
+        "......orrlmmdDdmLlmSssso........",
+        ".....orrrrdDSSLlmmdDsssso.......",
+        "....orrrrrrSSSmdDdvssssso.......",
+        "...orrrrrSSSSSSdDvssssssso......",
+        "...orrrrSSSrSSSSssssssssio......",
+        "...orrrSSSSssissssssshLlio......",
+        "...orrrSSssiissssssrLlmmdio.....",
+        "....orrSSSSsssssssSsidDviiio....",
+        "....orSSSSSssssssiiiiiiiiiio....",
+        "...oSSSSSSssssssiiiiiiiiiiio....",
+        "...oShLSSssssssiiiiiiiiiLhio....",
+        "...oLlmSssssssiiiiiiiiilmmio....",
+        "...odDvsssssihLliiiiiiidDvo.....",
+        "....ooiiiiiiLmmDdiiiiiiiio......",
+        "......ooSrooiiiiiiooSsooo.......",
+        ".......osio.oooooo.oiio.........",
+        "........oo..........oo..........",
+        "................................"
+      ]
+    }
+  ]
+}

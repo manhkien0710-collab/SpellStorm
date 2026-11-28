@@ -1,0 +1,3922 @@
+{
+  "version": 1,
+  "pass": "MA.2",
+  "task": "SS-044",
+  "base_commit": "1270a95660affc8ad5d76e30506d5fe1880cc361",
+  "accepted_ma1_baseline": "docs/reviews/MA1_REV4_ACCEPTED_SHA256.json",
+  "scope": "Finite 149-native-frame MA.2 production batch across 5 biomes (Forest, Plains, Tundra, Taiga, Desert) and Ruins landmark props; artwork/metadata only before MA.3 integration.",
+  "budget": {
+    "total_native_frames": 149,
+    "reused_from_ma1_rev4": 54,
+    "new_original_frames": 95,
+    "recolors": 0,
+    "per_biome_frames": 29,
+    "ruins_frames": 4
+  },
+  "ownership": {
+    "coordinator": [
+      "assets/sources/map_art_pass/ma2/shared/",
+      "docs/previews/map_art_pass/ma2/ (global composites)",
+      "docs/reviews/map_art_ma2/BATCH_*.json",
+      "docs/handoffs/ANTIGRAVITY_MAP_ART_MA2_RESPONSE.md",
+      "tools/progress/progress.json"
+    ],
+    "worker-a": [
+      "assets/sources/map_art_pass/ma2/forest/",
+      "assets/sources/map_art_pass/ma2/plains/",
+      "docs/previews/map_art_pass/ma2/forest/",
+      "docs/previews/map_art_pass/ma2/plains/"
+    ],
+    "worker-b": [
+      "assets/sources/map_art_pass/ma2/tundra/",
+      "assets/sources/map_art_pass/ma2/taiga/",
+      "docs/previews/map_art_pass/ma2/tundra/",
+      "docs/previews/map_art_pass/ma2/taiga/"
+    ],
+    "worker-c": [
+      "assets/sources/map_art_pass/ma2/desert/",
+      "assets/sources/map_art_pass/ma2/ruins/",
+      "docs/previews/map_art_pass/ma2/desert/",
+      "docs/previews/map_art_pass/ma2/ruins/"
+    ]
+  },
+  "transition_contract": {
+    "frame_order": [
+      "edge_n",
+      "edge_e",
+      "edge_s",
+      "edge_w",
+      "corner_nw",
+      "corner_ne",
+      "corner_sw",
+      "corner_se",
+      "inner_nw",
+      "inner_ne",
+      "inner_sw",
+      "inner_se"
+    ],
+    "representative_frame_count": 12,
+    "supported_cases": [
+      "single_cardinal_edge_n_e_s_w",
+      "outer_convex_corner_nw_ne_sw_se",
+      "inner_concave_corner_nw_ne_sw_se"
+    ],
+    "unsupported_cases_for_ma3": [
+      "parallel_corridor_n_plus_s_or_e_plus_w",
+      "three_side_peninsula_cap",
+      "four_side_isolated_island_tile",
+      "opposing_diagonal_saddle",
+      "cross_biome_material_pair_overlays_beyond_single_turf_over_fill"
+    ]
+  },
+  "motif_contract": {
+    "grid_size": [
+      3,
+      3
+    ],
+    "tile_px": [
+      32,
+      32
+    ],
+    "total_px": [
+      96,
+      96
+    ],
+    "frame_order": [
+      "r0c0",
+      "r0c1",
+      "r0c2",
+      "r1c0",
+      "r1c1",
+      "r1c2",
+      "r2c0",
+      "r2c1",
+      "r2c2"
+    ],
+    "outer_perimeter_rule": "Exact pixel parity with 3x3 tiled ground_base of the same biome.",
+    "ma3_placement_rule": "Place only as deterministic world-seed-gated 3x3 group indexed by floorMod(gx, 3), floorMod(gy, 3); never scatter single motif tiles independently."
+  },
+  "assets": [
+    {
+      "id": "forest_ground",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "terrain_ground",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/forest_ground.json",
+      "palette_key": "forest_terrain",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_ground/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "forest_ground_base",
+        "forest_ground_var_leaves",
+        "forest_ground_var_moss_ferns",
+        "forest_loam_fill"
+      ],
+      "source_sha256": "5ba6408c0cb486d657292edf05e08f9839ea179cb69fd40e95e8ade32c4c73b8",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_ground_base",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_ground_base.png",
+          "rgba_sha256": "b6f8a778e80aec97234b75fad2d1278b0fa3b1298db28d51c10b880df9ae76e5"
+        },
+        {
+          "index": 1,
+          "name": "forest_ground_var_leaves",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_ground_var_leaves.png",
+          "rgba_sha256": "a0f6dfc69207810be3064cebea4f680efb6a90c1c11ce7801f534d582a419316"
+        },
+        {
+          "index": 2,
+          "name": "forest_ground_var_moss_ferns",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_ground_var_moss_ferns.png",
+          "rgba_sha256": "66a3f67906384f41e8257ecbad1af9433c63b46d318d46701cc5765ce5b7b652"
+        },
+        {
+          "index": 3,
+          "name": "forest_loam_fill",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_loam_fill.png",
+          "rgba_sha256": "2b5fb445ae8d2460acb22df24b80f7ddcaa950286be8271ebf31a527f05464b5"
+        }
+      ]
+    },
+    {
+      "id": "forest_motif_3x3",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "terrain_motif_3x3",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/forest_motif_3x3.json",
+      "palette_key": "forest_terrain",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_motif_3x3.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_motif_3x3/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "forest_motif_r0c0",
+        "forest_motif_r0c1",
+        "forest_motif_r0c2",
+        "forest_motif_r1c0",
+        "forest_motif_r1c1",
+        "forest_motif_r1c2",
+        "forest_motif_r2c0",
+        "forest_motif_r2c1",
+        "forest_motif_r2c2"
+      ],
+      "source_sha256": "070a782ac83efcceed69980b56bdb250a26d7337a31daf28a053c66cda261eba",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_motif_r0c0",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r0c0.png",
+          "rgba_sha256": "7e9ce4f22425bd639515773332179536706e64f27417ea02c9e962e43fd048d0"
+        },
+        {
+          "index": 1,
+          "name": "forest_motif_r0c1",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r0c1.png",
+          "rgba_sha256": "f1f2864b36370bf6c2da23a88f2b435928aae24e2ab53b78c7fb387a1374cef5"
+        },
+        {
+          "index": 2,
+          "name": "forest_motif_r0c2",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r0c2.png",
+          "rgba_sha256": "5daf3e36b399f533906512f3a3f0a8d5ef5da9e5fdd7d715cee95a346f785425"
+        },
+        {
+          "index": 3,
+          "name": "forest_motif_r1c0",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r1c0.png",
+          "rgba_sha256": "262880a880519d08afe6c6ce07c990672f946696dd9fa93b4061ac7e0ff813dd"
+        },
+        {
+          "index": 4,
+          "name": "forest_motif_r1c1",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r1c1.png",
+          "rgba_sha256": "a0ca498464d1b5cd1df90ddeac3ce0697f11e72666f89ef0c1eda5513bcfb230"
+        },
+        {
+          "index": 5,
+          "name": "forest_motif_r1c2",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r1c2.png",
+          "rgba_sha256": "a25b6393215b4ed46944244cb7257ddaab8cb9c2798dc2a7961616c241afd1f9"
+        },
+        {
+          "index": 6,
+          "name": "forest_motif_r2c0",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r2c0.png",
+          "rgba_sha256": "c6761bc37b9c43cbeb4091f938a72982de2893d4a255806dbd5073a84c3332de"
+        },
+        {
+          "index": 7,
+          "name": "forest_motif_r2c1",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r2c1.png",
+          "rgba_sha256": "5c23a2a809dc9fbc67e061cdc254c33bfdb0cedcdf3c1da56614b4c40206e32a"
+        },
+        {
+          "index": 8,
+          "name": "forest_motif_r2c2",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_motif_r2c2.png",
+          "rgba_sha256": "ecd8856a45e830c476d03023c8ffa3d1a4cd3eefb92808953d89fc2de578441c"
+        }
+      ]
+    },
+    {
+      "id": "forest_transitions",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "terrain_transitions",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/forest_transitions.json",
+      "palette_key": "forest_terrain",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_transitions/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "forest_over_loam_edge_n",
+        "forest_over_loam_edge_e",
+        "forest_over_loam_edge_s",
+        "forest_over_loam_edge_w",
+        "forest_over_loam_corner_nw",
+        "forest_over_loam_corner_ne",
+        "forest_over_loam_corner_sw",
+        "forest_over_loam_corner_se",
+        "forest_over_loam_inner_nw",
+        "forest_over_loam_inner_ne",
+        "forest_over_loam_inner_sw",
+        "forest_over_loam_inner_se"
+      ],
+      "source_sha256": "c58557b8a03c4d6970da880acd727969a47368fa4406d08b81d01c4319d9ad57",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_over_loam_edge_n",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_edge_n.png",
+          "rgba_sha256": "01f1b32baf56ec28f163dde468d6dae9ed3641074532a016145c0eed583722bf"
+        },
+        {
+          "index": 1,
+          "name": "forest_over_loam_edge_e",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_edge_e.png",
+          "rgba_sha256": "4cda3cac72b666f2c48708bf3a7a9b2ed15f92aaba0e24aaab0eac55e8d65151"
+        },
+        {
+          "index": 2,
+          "name": "forest_over_loam_edge_s",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_edge_s.png",
+          "rgba_sha256": "072675c5b2cd997e72511e6f5907d81eea386ddd8e513b4a00710eca666fea74"
+        },
+        {
+          "index": 3,
+          "name": "forest_over_loam_edge_w",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_edge_w.png",
+          "rgba_sha256": "293377f3543f71e1a224469d2db9f20575ecfaa7dc981c6330b5b87386d00084"
+        },
+        {
+          "index": 4,
+          "name": "forest_over_loam_corner_nw",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_corner_nw.png",
+          "rgba_sha256": "00426a63d0eb85d52c06ee0f3d44be597bd78c09b5b614241cd645f706f3d28a"
+        },
+        {
+          "index": 5,
+          "name": "forest_over_loam_corner_ne",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_corner_ne.png",
+          "rgba_sha256": "088299ab7e427d772616b3ae08d1634165178cf9e1127e9960cc4d436fbc7178"
+        },
+        {
+          "index": 6,
+          "name": "forest_over_loam_corner_sw",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_corner_sw.png",
+          "rgba_sha256": "92ee3bc4ca8184f340dc46491bd6e51a446ab8f2a4e5b776d6f1077588465198"
+        },
+        {
+          "index": 7,
+          "name": "forest_over_loam_corner_se",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_corner_se.png",
+          "rgba_sha256": "d089d4720e067bcd9301679eb2f370cbb115dc6dde56a1fce3d4695ce9c3d44a"
+        },
+        {
+          "index": 8,
+          "name": "forest_over_loam_inner_nw",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_inner_nw.png",
+          "rgba_sha256": "b97df3d09ec50676589422b1d05e8e0179f4cbfe8c62e1d2063309981bf16a07"
+        },
+        {
+          "index": 9,
+          "name": "forest_over_loam_inner_ne",
+          "rect": [
+            33,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_inner_ne.png",
+          "rgba_sha256": "338cb5ba08af99a373310f67f20c3cb2bb95b7c80121229fefe99ddd5ce976f9"
+        },
+        {
+          "index": 10,
+          "name": "forest_over_loam_inner_sw",
+          "rect": [
+            66,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_inner_sw.png",
+          "rgba_sha256": "6bc11aece849f13c4f23c96631a4ddf76d44c3e5a3f8d88095eaa468b790940b"
+        },
+        {
+          "index": 11,
+          "name": "forest_over_loam_inner_se",
+          "rect": [
+            99,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_over_loam_inner_se.png",
+          "rgba_sha256": "cc71bc98a4ba90ed1fa33f61b1d6fab4a372231d54da4ee0cc0cfb75e87dddc8"
+        }
+      ]
+    },
+    {
+      "id": "forest_canopy_tree",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "prop",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/forest_prop_canopy_tree.json",
+      "palette_key": "forest_props",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_prop_canopy_tree.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_canopy_tree/atlas.json",
+      "canvas": [
+        48,
+        64
+      ],
+      "pivot": [
+        24,
+        64
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 12.0,
+        "collision_offset_y_px": -8.0,
+        "deco_type_ref": "TREE_OAK"
+      },
+      "frames": [
+        "forest_canopy_tree"
+      ],
+      "source_sha256": "458b6c1202f2650756a3389424d3c71529251cba021f7842bb157131988f5815",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_canopy_tree",
+          "rect": [
+            0,
+            0,
+            48,
+            64
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            24,
+            64
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_canopy_tree.png",
+          "rgba_sha256": "2e6f3ff1cd4fc8f5644012aac01926888ed40bfd74a940aa7eb288bdbcc440fc"
+        }
+      ]
+    },
+    {
+      "id": "forest_moss_stump",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "prop",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/forest_prop_moss_stump.json",
+      "palette_key": "forest_props",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_prop_moss_stump.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_moss_stump/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        32
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 9.0,
+        "collision_offset_y_px": -5.0,
+        "deco_type_ref": "ROCK"
+      },
+      "frames": [
+        "forest_moss_stump"
+      ],
+      "source_sha256": "5e8d0faae29745140450d7bc0e10db4f4c97af91d7963e460d44348c82cc1e07",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_moss_stump",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            32
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_moss_stump.png",
+          "rgba_sha256": "7281087e7dd574cc61dd64e6c203d9d4c0a647b83593f1491739d8d7dd2a951d"
+        }
+      ]
+    },
+    {
+      "id": "forest_fallen_log",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "forest_props",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_prop_fallen_log.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_fallen_log/atlas.json",
+      "canvas": [
+        40,
+        24
+      ],
+      "pivot": [
+        20,
+        24
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "LOG"
+      },
+      "frames": [
+        "forest_fallen_log"
+      ],
+      "source_sha256": "043f42effb5bb13e6c826bb69e421926f0e7c259ac078d3664c641d5608b9963",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_fallen_log",
+          "rect": [
+            0,
+            0,
+            40,
+            24
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            20,
+            24
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_fallen_log.png",
+          "rgba_sha256": "705b77a3dc555f4941ade1b5b123d6a042b5aaab469018c11dfe2fd44dbfbace"
+        }
+      ]
+    },
+    {
+      "id": "forest_mossy_boulder",
+      "owner": "worker-a",
+      "biome": "FOREST",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "forest_props",
+      "source": "assets/sources/map_art_pass/ma2/forest/forest_prop_mossy_boulder.json",
+      "atlas": "docs/previews/map_art_pass/ma2/forest/atlases/forest_mossy_boulder/atlas.json",
+      "canvas": [
+        32,
+        28
+      ],
+      "pivot": [
+        16,
+        28
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 10.0,
+        "collision_offset_y_px": -5.0,
+        "deco_type_ref": "ROCK"
+      },
+      "frames": [
+        "forest_mossy_boulder"
+      ],
+      "source_sha256": "d9b1c93c20065c1e8aa79ac546a6b420881a0c564b9fd5e54a46cae52168d916",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "forest_mossy_boulder",
+          "rect": [
+            0,
+            0,
+            32,
+            28
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            28
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/forest/native/forest_mossy_boulder.png",
+          "rgba_sha256": "b995fd4e77ca20400f75a80f376e3fbb392ae9fb22585551cb2cab8bc74fac86"
+        }
+      ]
+    },
+    {
+      "id": "plains_ground",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "terrain_ground",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_terrain",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_ground/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "plains_ground_base",
+        "plains_ground_var_wildflowers",
+        "plains_ground_var_clover_tussock",
+        "plains_trail_fill"
+      ],
+      "source_sha256": "5eb4b460a68d2b702c171157029490f9b7bf12e5a5cf73a42535e28de30521fa",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_ground_base",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_ground_base.png",
+          "rgba_sha256": "7c7338d948e6f0265378953173f1498037d466d763de7d0e4bb1919688ce2584"
+        },
+        {
+          "index": 1,
+          "name": "plains_ground_var_wildflowers",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_ground_var_wildflowers.png",
+          "rgba_sha256": "328d1c43c146ddee1d120bbc762f6c1b6d6de037a729ca1c59bcbceea74e3d8b"
+        },
+        {
+          "index": 2,
+          "name": "plains_ground_var_clover_tussock",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_ground_var_clover_tussock.png",
+          "rgba_sha256": "a83d23ca2a7979e39bbd7bbd0e428254af1a63196f490a2408c9788e6f8d4274"
+        },
+        {
+          "index": 3,
+          "name": "plains_trail_fill",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_trail_fill.png",
+          "rgba_sha256": "fae6d36bf3ecfc62f5a9e99c9492fad5fd15f4144258709645472a515e65b243"
+        }
+      ]
+    },
+    {
+      "id": "plains_motif_3x3",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "terrain_motif_3x3",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_terrain",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_motif_3x3.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_motif_3x3/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "plains_motif_r0c0",
+        "plains_motif_r0c1",
+        "plains_motif_r0c2",
+        "plains_motif_r1c0",
+        "plains_motif_r1c1",
+        "plains_motif_r1c2",
+        "plains_motif_r2c0",
+        "plains_motif_r2c1",
+        "plains_motif_r2c2"
+      ],
+      "source_sha256": "1a9bbacc073c82e542b8a82bc32ccece80ab16bd564f4301975ce3b84e7808a8",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_motif_r0c0",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r0c0.png",
+          "rgba_sha256": "1a39195fe5bf78f49fad525321a4d9123e3251f4bad54d47446465204f51e12c"
+        },
+        {
+          "index": 1,
+          "name": "plains_motif_r0c1",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r0c1.png",
+          "rgba_sha256": "5cb6c4a2dd5bd580dc7e192da66b8176694119765b6086768aecd57e9f83444b"
+        },
+        {
+          "index": 2,
+          "name": "plains_motif_r0c2",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r0c2.png",
+          "rgba_sha256": "1a2063efe1aa38fc2f523b91b2a63df2e689559985dec4cef8ec9e0bd2a2793e"
+        },
+        {
+          "index": 3,
+          "name": "plains_motif_r1c0",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r1c0.png",
+          "rgba_sha256": "52cae3fde7e7dbdae3c21915a6667db43a235675941379966609f5934c52bc94"
+        },
+        {
+          "index": 4,
+          "name": "plains_motif_r1c1",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r1c1.png",
+          "rgba_sha256": "72866f7a5c66f13d67e02551c0c5d79b0956dae2b2347c53322031cf75206397"
+        },
+        {
+          "index": 5,
+          "name": "plains_motif_r1c2",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r1c2.png",
+          "rgba_sha256": "6c6581f1df7bcc286c963b73a51608b67887d8305f498135847e4f60b2be3ad2"
+        },
+        {
+          "index": 6,
+          "name": "plains_motif_r2c0",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r2c0.png",
+          "rgba_sha256": "32ed59ba0e78285b3c52f4f990bb6dcea7848ac19c43337466f515e75daaed14"
+        },
+        {
+          "index": 7,
+          "name": "plains_motif_r2c1",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r2c1.png",
+          "rgba_sha256": "8d041bbad457a4c8bcedc5927823dabf648bd71b1d627e20738345fd3b673a40"
+        },
+        {
+          "index": 8,
+          "name": "plains_motif_r2c2",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_motif_r2c2.png",
+          "rgba_sha256": "201c6aff720e32bd4fa1398ca9f72215c999c292cb87e6a1f1863f8c4276af23"
+        }
+      ]
+    },
+    {
+      "id": "plains_transitions",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "terrain_transitions",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_terrain",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_transitions/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "plains_over_trail_edge_n",
+        "plains_over_trail_edge_e",
+        "plains_over_trail_edge_s",
+        "plains_over_trail_edge_w",
+        "plains_over_trail_corner_nw",
+        "plains_over_trail_corner_ne",
+        "plains_over_trail_corner_sw",
+        "plains_over_trail_corner_se",
+        "plains_over_trail_inner_nw",
+        "plains_over_trail_inner_ne",
+        "plains_over_trail_inner_sw",
+        "plains_over_trail_inner_se"
+      ],
+      "source_sha256": "0bdbe2b2b2d2395277cc734fbb70b75701e51996e27cef1091f265d2490d70e0",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_over_trail_edge_n",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_edge_n.png",
+          "rgba_sha256": "34ad5adb666d3fcb1e33ec8e19bd5ad41d44104b197b4883ccf9186911c4bef8"
+        },
+        {
+          "index": 1,
+          "name": "plains_over_trail_edge_e",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_edge_e.png",
+          "rgba_sha256": "66d2c459b976033bdbc6e3277e4063bc1028ed102fdf53923e75eebf5b9296d5"
+        },
+        {
+          "index": 2,
+          "name": "plains_over_trail_edge_s",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_edge_s.png",
+          "rgba_sha256": "49aa0c5d825ea96df1828060995f24bb24d2329662a2b2b004c9908338210c55"
+        },
+        {
+          "index": 3,
+          "name": "plains_over_trail_edge_w",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_edge_w.png",
+          "rgba_sha256": "c288dfb9fbbb69ad460123f49c65b92bea20876995762b27ff9a0dd46d524c54"
+        },
+        {
+          "index": 4,
+          "name": "plains_over_trail_corner_nw",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_corner_nw.png",
+          "rgba_sha256": "e8249e74cf3c1395107b1b937f7337ac69bcf2d83e3072151304be7bd3398e9f"
+        },
+        {
+          "index": 5,
+          "name": "plains_over_trail_corner_ne",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_corner_ne.png",
+          "rgba_sha256": "b2bc25c358a9c5953a9faf8933cdd41d71543f693a4952e6907fa45cb38dae51"
+        },
+        {
+          "index": 6,
+          "name": "plains_over_trail_corner_sw",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_corner_sw.png",
+          "rgba_sha256": "318410420ff44ee79804c119d41db023236011ab3f6caf24f5d45fb6736bf388"
+        },
+        {
+          "index": 7,
+          "name": "plains_over_trail_corner_se",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_corner_se.png",
+          "rgba_sha256": "e93c54c601063ca0bda2c3cccd41d7b3725b1d39d36fc2f1e160d02acd0a63e9"
+        },
+        {
+          "index": 8,
+          "name": "plains_over_trail_inner_nw",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_inner_nw.png",
+          "rgba_sha256": "142366ef45a6dac39c0064e63fd05ffbb5fd979efbd05d7167eb121d1734a65a"
+        },
+        {
+          "index": 9,
+          "name": "plains_over_trail_inner_ne",
+          "rect": [
+            33,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_inner_ne.png",
+          "rgba_sha256": "9cd0e3315665a1df09cdad1486c0926337f535c74a716ce0088ecc7636317811"
+        },
+        {
+          "index": 10,
+          "name": "plains_over_trail_inner_sw",
+          "rect": [
+            66,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_inner_sw.png",
+          "rgba_sha256": "358c33d6f09329cddb277cfbed062706e9a97306662a96ad3ecd6f2cdfd48877"
+        },
+        {
+          "index": 11,
+          "name": "plains_over_trail_inner_se",
+          "rect": [
+            99,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_over_trail_inner_se.png",
+          "rgba_sha256": "8dfbe9d3a4160169561ecc2ee00eca46fb8a5180bea1172df6e23e0c7bc5bb07"
+        }
+      ]
+    },
+    {
+      "id": "plains_meadow_shrub",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_props",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_prop_meadow_shrub.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_meadow_shrub/atlas.json",
+      "canvas": [
+        32,
+        28
+      ],
+      "pivot": [
+        16,
+        28
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "plains_meadow_shrub"
+      ],
+      "source_sha256": "0d9bf4ed0dc247a30e322e1d31dc3572b0019cf9d4f551676da3ed5bc33f336c",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_meadow_shrub",
+          "rect": [
+            0,
+            0,
+            32,
+            28
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            28
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_meadow_shrub.png",
+          "rgba_sha256": "4be6d1972adf8ab6005ed81e0440b975a9c982cbc6b8cecadd7b29eadb531105"
+        }
+      ]
+    },
+    {
+      "id": "plains_tall_grass_tuft",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_props",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_prop_tall_grass_tuft.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_tall_grass_tuft/atlas.json",
+      "canvas": [
+        24,
+        24
+      ],
+      "pivot": [
+        12,
+        24
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "plains_tall_grass_tuft"
+      ],
+      "source_sha256": "51bd77e7bedd5fe90e1980e5fb6972de303d5dad14e927b060a2a4df9e3a0be7",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_tall_grass_tuft",
+          "rect": [
+            0,
+            0,
+            24,
+            24
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            12,
+            24
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_tall_grass_tuft.png",
+          "rgba_sha256": "0543456f3851e40802203937d0b30160966368a8a3b44c281b1e42a428b40c98"
+        }
+      ]
+    },
+    {
+      "id": "plains_wildflower_patch",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_props",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_prop_wildflower_patch.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_wildflower_patch/atlas.json",
+      "canvas": [
+        28,
+        20
+      ],
+      "pivot": [
+        14,
+        20
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "plains_wildflower_patch"
+      ],
+      "source_sha256": "dd799682b670ef92b127e9713c72e4f199072df90e118070778a7333911c8009",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_wildflower_patch",
+          "rect": [
+            0,
+            0,
+            28,
+            20
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            14,
+            20
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_wildflower_patch.png",
+          "rgba_sha256": "6070df4e3aa2664bfed8a20b3499727305162cbab6bc135f5e9d24c52b2387e1"
+        }
+      ]
+    },
+    {
+      "id": "plains_field_stone",
+      "owner": "worker-a",
+      "biome": "PLAINS",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "plains_props",
+      "source": "assets/sources/map_art_pass/ma2/plains/plains_prop_field_stone.json",
+      "atlas": "docs/previews/map_art_pass/ma2/plains/atlases/plains_field_stone/atlas.json",
+      "canvas": [
+        32,
+        24
+      ],
+      "pivot": [
+        16,
+        24
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 10.0,
+        "collision_offset_y_px": -4.0,
+        "deco_type_ref": "ROCK"
+      },
+      "frames": [
+        "plains_field_stone"
+      ],
+      "source_sha256": "c4825d1c6ec6fd5379cd107ff04e29371f3230ee4b3efc99fd0e5cfaf1bef20d",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "plains_field_stone",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            24
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/plains/native/plains_field_stone.png",
+          "rgba_sha256": "53b0b50222b6979aa75be3b33f9002dc485917f5f0ddeaff0987579795cf7c2c"
+        }
+      ]
+    },
+    {
+      "id": "tundra_ground",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "terrain_ground",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/tundra_ground.json",
+      "palette_key": "tundra_terrain",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_ground/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "tundra_ground_base",
+        "tundra_ground_var_frost",
+        "tundra_ground_var_lichen",
+        "tundra_frost_path_fill"
+      ],
+      "source_sha256": "d363f46ed9e1e187b990cbd7b312a39ac991a1384c5970f288aada569c9825a0",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_ground_base",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_ground_base.png",
+          "rgba_sha256": "59c8f968f3d54d7ee910b0743fa21ce5aeabef6a5744041a9846392ef0c4cab6"
+        },
+        {
+          "index": 1,
+          "name": "tundra_ground_var_frost",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_ground_var_frost.png",
+          "rgba_sha256": "a3ea078e345d0a2f3e0fdadd214ad485b725fb0661fbc46d221e88925f3c4629"
+        },
+        {
+          "index": 2,
+          "name": "tundra_ground_var_lichen",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_ground_var_lichen.png",
+          "rgba_sha256": "d63cceab668022837c0104eeae89c4e12e02b6e48e11ad3fef170ae32094d50a"
+        },
+        {
+          "index": 3,
+          "name": "tundra_frost_path_fill",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_frost_path_fill.png",
+          "rgba_sha256": "ac44cf8d169d3d1089296db195fc574e27f3bcbdfb18578e6f98a0d254b383b7"
+        }
+      ]
+    },
+    {
+      "id": "tundra_motif_3x3",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "terrain_motif_3x3",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/tundra_motif_3x3.json",
+      "palette_key": "tundra_terrain",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_motif_3x3.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_motif_3x3/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "tundra_motif_r0c0",
+        "tundra_motif_r0c1",
+        "tundra_motif_r0c2",
+        "tundra_motif_r1c0",
+        "tundra_motif_r1c1",
+        "tundra_motif_r1c2",
+        "tundra_motif_r2c0",
+        "tundra_motif_r2c1",
+        "tundra_motif_r2c2"
+      ],
+      "source_sha256": "46faa48d09aeb5d7f61c5f775e5971cc4b1112ca781c9e0dccb3c33d85d1d5cd",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_motif_r0c0",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r0c0.png",
+          "rgba_sha256": "01e11199f2790ff6dea7253c0f6d3ce3e63d161fb13097e4d2386c8f853a19e7"
+        },
+        {
+          "index": 1,
+          "name": "tundra_motif_r0c1",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r0c1.png",
+          "rgba_sha256": "7aa36e7f70da54fb1d7b7b55ce522e147284149f7738f9e0efcffce9a9b84d65"
+        },
+        {
+          "index": 2,
+          "name": "tundra_motif_r0c2",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r0c2.png",
+          "rgba_sha256": "9f7f439eac1a645969bf0a25a45412f67b574cfade18d9983c4e2650cabdec64"
+        },
+        {
+          "index": 3,
+          "name": "tundra_motif_r1c0",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r1c0.png",
+          "rgba_sha256": "a120b2a821dfd7cd4b44a533ea3d51533c7b07e9185dc40f94c0daebf3c7bed5"
+        },
+        {
+          "index": 4,
+          "name": "tundra_motif_r1c1",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r1c1.png",
+          "rgba_sha256": "b3f2db0bcde7ea9ceee54c794a8b60ec883f777ff5dba6a2c6a290d7e9a41a41"
+        },
+        {
+          "index": 5,
+          "name": "tundra_motif_r1c2",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r1c2.png",
+          "rgba_sha256": "04f27792304509ce823c2a6b1997c03e14a89ef6f9516ba4853c9b3526c8d42a"
+        },
+        {
+          "index": 6,
+          "name": "tundra_motif_r2c0",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r2c0.png",
+          "rgba_sha256": "e76c3bb6602d02066a3a8d7e9b83b76fe5f7c96197b871a5e5fa003e59207a00"
+        },
+        {
+          "index": 7,
+          "name": "tundra_motif_r2c1",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r2c1.png",
+          "rgba_sha256": "5a4d5f4e929231bfd123e25410b0658d212c69b44362ecd7d631b1e7ccf7e405"
+        },
+        {
+          "index": 8,
+          "name": "tundra_motif_r2c2",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_motif_r2c2.png",
+          "rgba_sha256": "81fc60c40d671a7efc4ed5f526d86a9970e3c59f373c80de22536ab97c8cb7c1"
+        }
+      ]
+    },
+    {
+      "id": "tundra_transitions",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "terrain_transitions",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/tundra_transitions.json",
+      "palette_key": "tundra_terrain",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_transitions/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "tundra_over_path_edge_n",
+        "tundra_over_path_edge_e",
+        "tundra_over_path_edge_s",
+        "tundra_over_path_edge_w",
+        "tundra_over_path_corner_nw",
+        "tundra_over_path_corner_ne",
+        "tundra_over_path_corner_sw",
+        "tundra_over_path_corner_se",
+        "tundra_over_path_inner_nw",
+        "tundra_over_path_inner_ne",
+        "tundra_over_path_inner_sw",
+        "tundra_over_path_inner_se"
+      ],
+      "source_sha256": "5dd1cfe778dc52d674f0cf9fef48438a3927149ca8964a5b8a0693aa0248605a",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_over_path_edge_n",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_edge_n.png",
+          "rgba_sha256": "2b7fd9f0513c44d3e11cfdfc224b916fa7c73306f7e3a26a974d38ccdf85e2a0"
+        },
+        {
+          "index": 1,
+          "name": "tundra_over_path_edge_e",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_edge_e.png",
+          "rgba_sha256": "ccf55d7fa5f82a1b49b9f502d23a122db45e7cade30c99a92fd3ec3f40667b69"
+        },
+        {
+          "index": 2,
+          "name": "tundra_over_path_edge_s",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_edge_s.png",
+          "rgba_sha256": "8061789f7ce3634c11ad66934af2331bb55e69b2b7e3ebd25420378f5f435232"
+        },
+        {
+          "index": 3,
+          "name": "tundra_over_path_edge_w",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_edge_w.png",
+          "rgba_sha256": "b1eaff6db51646b19a5e5f1a77ca7dcd83438c12388a8c1e2a4b115da00e13a8"
+        },
+        {
+          "index": 4,
+          "name": "tundra_over_path_corner_nw",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_corner_nw.png",
+          "rgba_sha256": "47063fcaa4209952965dc6321ae777a685ce97e8918151a666326d08562f6945"
+        },
+        {
+          "index": 5,
+          "name": "tundra_over_path_corner_ne",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_corner_ne.png",
+          "rgba_sha256": "8471bc92e68bc7de850275c19add04dd210206b3916dfb1537ce19a536cbcc33"
+        },
+        {
+          "index": 6,
+          "name": "tundra_over_path_corner_sw",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_corner_sw.png",
+          "rgba_sha256": "1c239f1547d486d6980ac256687d1ba8702d4ade336b6dd7ecb85031628d6bae"
+        },
+        {
+          "index": 7,
+          "name": "tundra_over_path_corner_se",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_corner_se.png",
+          "rgba_sha256": "3d20f125919c0033027b1dfdfa3f54b128920b6305b73eee31f9b9bc39c2567e"
+        },
+        {
+          "index": 8,
+          "name": "tundra_over_path_inner_nw",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_inner_nw.png",
+          "rgba_sha256": "21acd1fac26b50c903553d8d6759218d8f0c65ef549e6eedc82372e504e08c78"
+        },
+        {
+          "index": 9,
+          "name": "tundra_over_path_inner_ne",
+          "rect": [
+            33,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_inner_ne.png",
+          "rgba_sha256": "41d4ca6fbe48ed52fa2f07a962efd1e4bebd6b806c238907df678256b6f9b2d6"
+        },
+        {
+          "index": 10,
+          "name": "tundra_over_path_inner_sw",
+          "rect": [
+            66,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_inner_sw.png",
+          "rgba_sha256": "3d68ba31f4bcfdea765f9657dd2fb5b072452bab855045cfe09e870eb8c07176"
+        },
+        {
+          "index": 11,
+          "name": "tundra_over_path_inner_se",
+          "rect": [
+            99,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_over_path_inner_se.png",
+          "rgba_sha256": "ecd43d568944ec636c5358d1d00d214f222a241ad66645cc946a55a165361dc5"
+        }
+      ]
+    },
+    {
+      "id": "tundra_frost_monolith",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "prop",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/tundra_prop_frost_boulder.json",
+      "palette_key": "tundra_props",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_prop_frost_boulder.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_frost_monolith/atlas.json",
+      "canvas": [
+        48,
+        44
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 14.0,
+        "collision_offset_y_px": -6.0,
+        "deco_type_ref": "ROCK_LARGE"
+      },
+      "frames": [
+        "tundra_frost_monolith"
+      ],
+      "source_sha256": "f546ce923452260d265655a6b8a86e0fc2193db2203d4c3df222abaecdd430c2",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_frost_monolith",
+          "rect": [
+            0,
+            0,
+            48,
+            44
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            24,
+            44
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_frost_monolith.png",
+          "rgba_sha256": "23edc3d3e42c4c8c7a0499e314bc8f4b44bebbb14b4d59e7f756ea3a77966a5c"
+        }
+      ]
+    },
+    {
+      "id": "tundra_frost_scrub",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "prop",
+      "origin": "reused_from_ma1_rev4",
+      "reused_source": "assets/sources/map_art_pass/ma1/rev4/tundra_prop_frost_scrub.json",
+      "palette_key": "tundra_props",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_prop_frost_scrub.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_frost_scrub/atlas.json",
+      "canvas": [
+        36,
+        32
+      ],
+      "pivot": [
+        18,
+        32
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH",
+        "base_gap_px_rev4_note": 2
+      },
+      "frames": [
+        "tundra_frost_scrub"
+      ],
+      "source_sha256": "794adaf6a931d0b18d9b1898fb4df4f815427dc0403980269877e066fe3c83b4",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_frost_scrub",
+          "rect": [
+            0,
+            0,
+            36,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            18,
+            32
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_frost_scrub.png",
+          "rgba_sha256": "acb868ff542466836fd527f6ed3d3cae82210e5bef9093757625064139aa64dd"
+        }
+      ]
+    },
+    {
+      "id": "tundra_frost_stone_low",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "tundra_props",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_prop_frost_stone_low.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_frost_stone_low/atlas.json",
+      "canvas": [
+        30,
+        22
+      ],
+      "pivot": [
+        15,
+        22
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 9.0,
+        "collision_offset_y_px": -4.0,
+        "deco_type_ref": "ROCK"
+      },
+      "frames": [
+        "tundra_frost_stone_low"
+      ],
+      "source_sha256": "85d7336a31b1ec39ddb4dcb13afe77c5cacc7253f9302efb2b21f0ec50d0834c",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_frost_stone_low",
+          "rect": [
+            0,
+            0,
+            30,
+            22
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            15,
+            22
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_frost_stone_low.png",
+          "rgba_sha256": "c68924b1e01ef4980001622dc7c240bced245a977d8d46389fe91319dcccf79d"
+        }
+      ]
+    },
+    {
+      "id": "tundra_dry_sedge_tuft",
+      "owner": "worker-b",
+      "biome": "TUNDRA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "tundra_props",
+      "source": "assets/sources/map_art_pass/ma2/tundra/tundra_prop_dry_sedge_tuft.json",
+      "atlas": "docs/previews/map_art_pass/ma2/tundra/atlases/tundra_dry_sedge_tuft/atlas.json",
+      "canvas": [
+        24,
+        22
+      ],
+      "pivot": [
+        12,
+        22
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "tundra_dry_sedge_tuft"
+      ],
+      "source_sha256": "519c1e2decd97ee1bdc161f4d09978dd304dade70c117dbd6748c391984f69ea",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "tundra_dry_sedge_tuft",
+          "rect": [
+            0,
+            0,
+            24,
+            22
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            12,
+            22
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/tundra/native/tundra_dry_sedge_tuft.png",
+          "rgba_sha256": "4eb6cf375193de726356628e90e9aa9fa5e4cca74da08babda3c8037a4dc80e0"
+        }
+      ]
+    },
+    {
+      "id": "taiga_ground",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "terrain_ground",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_terrain",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_ground/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "taiga_ground_base",
+        "taiga_ground_var_pine_needles",
+        "taiga_ground_var_boreal_lichen",
+        "taiga_peat_fill"
+      ],
+      "source_sha256": "34294123075b66aec671ea336c4f3fd2a432e5e22bb6b064c92bc0594ad9da55",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_ground_base",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_ground_base.png",
+          "rgba_sha256": "99c446c42075799a12449ef5b2302114d235c8ad41d94a1a77ec0799cf7e75e9"
+        },
+        {
+          "index": 1,
+          "name": "taiga_ground_var_pine_needles",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_ground_var_pine_needles.png",
+          "rgba_sha256": "d2ae9084c605d3180c44a0b4c9e4f3cc3637c8109cd4aa073ce93e7f920a8620"
+        },
+        {
+          "index": 2,
+          "name": "taiga_ground_var_boreal_lichen",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_ground_var_boreal_lichen.png",
+          "rgba_sha256": "5f5b06fa027e1761844ba7e910e316cdd2f45d42136d733b356f3a4c56134b88"
+        },
+        {
+          "index": 3,
+          "name": "taiga_peat_fill",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_peat_fill.png",
+          "rgba_sha256": "f73515c493adc0d8916e465ed4e72784ff5181ebe886d0810501169585fb9161"
+        }
+      ]
+    },
+    {
+      "id": "taiga_motif_3x3",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "terrain_motif_3x3",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_terrain",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_motif_3x3.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_motif_3x3/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "taiga_motif_r0c0",
+        "taiga_motif_r0c1",
+        "taiga_motif_r0c2",
+        "taiga_motif_r1c0",
+        "taiga_motif_r1c1",
+        "taiga_motif_r1c2",
+        "taiga_motif_r2c0",
+        "taiga_motif_r2c1",
+        "taiga_motif_r2c2"
+      ],
+      "source_sha256": "b38dfdab2b039db9ae8eea77c56cfbf2bbd04b96e14df8316abe4d32dfd93f35",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_motif_r0c0",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r0c0.png",
+          "rgba_sha256": "487e12a433234b7227820d18c88e5d7e1d67456d53f09a5b0a1f971c2838cc68"
+        },
+        {
+          "index": 1,
+          "name": "taiga_motif_r0c1",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r0c1.png",
+          "rgba_sha256": "2a979655e3c08bcbfb87c6edd0b0df06b0398d44c1a9a5a62f54b534363bc6b7"
+        },
+        {
+          "index": 2,
+          "name": "taiga_motif_r0c2",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r0c2.png",
+          "rgba_sha256": "b3b298576c36249997f41e7f160a371b1136a24a98d11665002f77e3752edaea"
+        },
+        {
+          "index": 3,
+          "name": "taiga_motif_r1c0",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r1c0.png",
+          "rgba_sha256": "8af187893c9920ed0e11505995692ff36dbeb912002f9d90452cdc29f03eaeb2"
+        },
+        {
+          "index": 4,
+          "name": "taiga_motif_r1c1",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r1c1.png",
+          "rgba_sha256": "f667232b2c74b83d57a7b5d1b7ded203fc877074751ad3852bec41ad00d7c39c"
+        },
+        {
+          "index": 5,
+          "name": "taiga_motif_r1c2",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r1c2.png",
+          "rgba_sha256": "7a54da7652ff3edab92ebabf7409c43b8b21ae2442f32615507be87ff637c9b7"
+        },
+        {
+          "index": 6,
+          "name": "taiga_motif_r2c0",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r2c0.png",
+          "rgba_sha256": "e90bfcea47f94da7e59001e7a39f3e479f0e780e97c7b84442065dcc05757113"
+        },
+        {
+          "index": 7,
+          "name": "taiga_motif_r2c1",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r2c1.png",
+          "rgba_sha256": "27d0fd9bde027d4f4f89e3a1e77939e9cdf9eb6673be6102a350ebe861aa8784"
+        },
+        {
+          "index": 8,
+          "name": "taiga_motif_r2c2",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_motif_r2c2.png",
+          "rgba_sha256": "b25db8c9470720eb651b2695523de9f52ba7423cd2e6989de93719cf6816e483"
+        }
+      ]
+    },
+    {
+      "id": "taiga_transitions",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "terrain_transitions",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_terrain",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_transitions/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "taiga_over_peat_edge_n",
+        "taiga_over_peat_edge_e",
+        "taiga_over_peat_edge_s",
+        "taiga_over_peat_edge_w",
+        "taiga_over_peat_corner_nw",
+        "taiga_over_peat_corner_ne",
+        "taiga_over_peat_corner_sw",
+        "taiga_over_peat_corner_se",
+        "taiga_over_peat_inner_nw",
+        "taiga_over_peat_inner_ne",
+        "taiga_over_peat_inner_sw",
+        "taiga_over_peat_inner_se"
+      ],
+      "source_sha256": "fe3e605fc84b3da006056f78f5c8f9af33ad571ce5f76da1035e85145350694f",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_over_peat_edge_n",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_edge_n.png",
+          "rgba_sha256": "8da6d2d006dcfd1fde0f4100e771a2d0cccd0c41ae73261457661c76e09db48a"
+        },
+        {
+          "index": 1,
+          "name": "taiga_over_peat_edge_e",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_edge_e.png",
+          "rgba_sha256": "d5ece5a6b8c31384a91eacc4f75cc9cdb2f50479d978bb1d498cf39662ee740a"
+        },
+        {
+          "index": 2,
+          "name": "taiga_over_peat_edge_s",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_edge_s.png",
+          "rgba_sha256": "aa27f3d87c2c3555dcac526ac3cdbadc362ef20cf91fe52209a8716266bf76e9"
+        },
+        {
+          "index": 3,
+          "name": "taiga_over_peat_edge_w",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_edge_w.png",
+          "rgba_sha256": "70d4e6fa12ebd14dc47feb4b98fd2f92d06ecf82664f06e4cbcbfc32a2c46fbf"
+        },
+        {
+          "index": 4,
+          "name": "taiga_over_peat_corner_nw",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_corner_nw.png",
+          "rgba_sha256": "529d9ab99063afa4e0a3288b167fffcfe7928413d30b53a8a6826e4aaf272c66"
+        },
+        {
+          "index": 5,
+          "name": "taiga_over_peat_corner_ne",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_corner_ne.png",
+          "rgba_sha256": "fa839bb3bd7262e0427fdd86b69f0e0c911b6b86e16feb0327beea764b0aeb19"
+        },
+        {
+          "index": 6,
+          "name": "taiga_over_peat_corner_sw",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_corner_sw.png",
+          "rgba_sha256": "0d4f9906a41c509ad13cf65b59c62014a46aac2fd34b991fc1d205a91aa44019"
+        },
+        {
+          "index": 7,
+          "name": "taiga_over_peat_corner_se",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_corner_se.png",
+          "rgba_sha256": "d9aa919d12fd0b0ebc15a9f91c94a117db6e8d9b572c76827384748470f446f7"
+        },
+        {
+          "index": 8,
+          "name": "taiga_over_peat_inner_nw",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_inner_nw.png",
+          "rgba_sha256": "131851b2d556b0f784e331db21f619a3a1e43a1d9df67a2c44def4dd7652026b"
+        },
+        {
+          "index": 9,
+          "name": "taiga_over_peat_inner_ne",
+          "rect": [
+            33,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_inner_ne.png",
+          "rgba_sha256": "59f2ea7bc315ec063a3626801f3fa8f6ba10404b4887162b22410f9d221bf595"
+        },
+        {
+          "index": 10,
+          "name": "taiga_over_peat_inner_sw",
+          "rect": [
+            66,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_inner_sw.png",
+          "rgba_sha256": "443970880626a14128112cb301eda6c3d90adfac8f8f81576d389a6858ae925f"
+        },
+        {
+          "index": 11,
+          "name": "taiga_over_peat_inner_se",
+          "rect": [
+            99,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_over_peat_inner_se.png",
+          "rgba_sha256": "633a0c3d803e78a118aab7509e1008790ac8c559d47d24f7e1c4e55033a2a42e"
+        }
+      ]
+    },
+    {
+      "id": "taiga_spruce_tree",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_props",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_prop_spruce_tree.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_spruce_tree/atlas.json",
+      "canvas": [
+        40,
+        64
+      ],
+      "pivot": [
+        20,
+        64
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 10.0,
+        "collision_offset_y_px": -8.0,
+        "deco_type_ref": "TREE_PINE"
+      },
+      "frames": [
+        "taiga_spruce_tree"
+      ],
+      "source_sha256": "374c3c912137d04a966a0557dec57ff24553fe1ee92f16cfbbb3493c6a0a7d76",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_spruce_tree",
+          "rect": [
+            0,
+            0,
+            40,
+            64
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            20,
+            64
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_spruce_tree.png",
+          "rgba_sha256": "80251d625ff17af125b6d22b55a7b2007b3b58c8608bd852e185471030cf424e"
+        }
+      ]
+    },
+    {
+      "id": "taiga_dead_snag",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_props",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_prop_dead_snag.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_dead_snag/atlas.json",
+      "canvas": [
+        28,
+        48
+      ],
+      "pivot": [
+        14,
+        48
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 9.0,
+        "collision_offset_y_px": -6.0,
+        "deco_type_ref": "TREE_PINE"
+      },
+      "frames": [
+        "taiga_dead_snag"
+      ],
+      "source_sha256": "401673929824aa23b3e6dc6dc010777e232deec5b2c1774595e584f159bbe5bb",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_dead_snag",
+          "rect": [
+            0,
+            0,
+            28,
+            48
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            14,
+            48
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_dead_snag.png",
+          "rgba_sha256": "4401b8d50163e60c348dca6ab3797cb60f51508a6897b442cba2273076705170"
+        }
+      ]
+    },
+    {
+      "id": "taiga_fallen_pine_log",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_props",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_prop_fallen_pine_log.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_fallen_pine_log/atlas.json",
+      "canvas": [
+        40,
+        22
+      ],
+      "pivot": [
+        20,
+        22
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "LOG"
+      },
+      "frames": [
+        "taiga_fallen_pine_log"
+      ],
+      "source_sha256": "ad248cfe503d0b3d3da9010d4aa7d02eaf6dfe30854ae6019c827403be5cb063",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_fallen_pine_log",
+          "rect": [
+            0,
+            0,
+            40,
+            22
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            20,
+            22
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_fallen_pine_log.png",
+          "rgba_sha256": "573a4703b547f468e145d2cc11ea3a46a7b45ab17240c9e9f778c63e06db8796"
+        }
+      ]
+    },
+    {
+      "id": "taiga_lichen_rock",
+      "owner": "worker-b",
+      "biome": "TAIGA",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "taiga_props",
+      "source": "assets/sources/map_art_pass/ma2/taiga/taiga_prop_lichen_rock.json",
+      "atlas": "docs/previews/map_art_pass/ma2/taiga/atlases/taiga_lichen_rock/atlas.json",
+      "canvas": [
+        32,
+        26
+      ],
+      "pivot": [
+        16,
+        26
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 10.0,
+        "collision_offset_y_px": -5.0,
+        "deco_type_ref": "ROCK"
+      },
+      "frames": [
+        "taiga_lichen_rock"
+      ],
+      "source_sha256": "e50283757d07418fd80ee2130b0549e128d812d1d0595569dbd007eb8261e4c9",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "taiga_lichen_rock",
+          "rect": [
+            0,
+            0,
+            32,
+            26
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            26
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/taiga/native/taiga_lichen_rock.png",
+          "rgba_sha256": "9feb4304fe39f9427977a9948d7226ca2a6b545bcc5cbb3bc72fab673aa16314"
+        }
+      ]
+    },
+    {
+      "id": "desert_ground",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "terrain_ground",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_terrain",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_ground/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "desert_ground_base",
+        "desert_ground_var_cracked_clay",
+        "desert_ground_var_pebble_drift",
+        "desert_hardpan_fill"
+      ],
+      "source_sha256": "05ad7d6ea3601a561584c4c260027693d9ccdaee2a481968c3373ea33116d36f",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_ground_base",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_ground_base.png",
+          "rgba_sha256": "21a302594a07de6b2fd8aa7f77f2e48ba2220fb8750afbc5f2d9b373d41fcc2f"
+        },
+        {
+          "index": 1,
+          "name": "desert_ground_var_cracked_clay",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_ground_var_cracked_clay.png",
+          "rgba_sha256": "69c32b935f9f985667b94bed92988066f6227bf632be1d8d08664389ae568cfa"
+        },
+        {
+          "index": 2,
+          "name": "desert_ground_var_pebble_drift",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_ground_var_pebble_drift.png",
+          "rgba_sha256": "b2d2dd9e920297b5e05deb7deb22b6e3adf52e56cdcb6b738cfef749fab2c209"
+        },
+        {
+          "index": 3,
+          "name": "desert_hardpan_fill",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_hardpan_fill.png",
+          "rgba_sha256": "9ad9ede9cfd7a0e8d9a19dd5984e2c7c4d39239462c0bcd2cf81bf45db653a43"
+        }
+      ]
+    },
+    {
+      "id": "desert_motif_3x3",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "terrain_motif_3x3",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_terrain",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_motif_3x3.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_motif_3x3/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "desert_motif_r0c0",
+        "desert_motif_r0c1",
+        "desert_motif_r0c2",
+        "desert_motif_r1c0",
+        "desert_motif_r1c1",
+        "desert_motif_r1c2",
+        "desert_motif_r2c0",
+        "desert_motif_r2c1",
+        "desert_motif_r2c2"
+      ],
+      "source_sha256": "29cf6f77ffff3ee6d8f183240595f15f1fd21e9693cfb503a5102a6d63de8d95",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_motif_r0c0",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r0c0.png",
+          "rgba_sha256": "2fe8b6f44d19667a4e74175e48ce7d3bbf8dd932d86fd292155704f3ac229ecc"
+        },
+        {
+          "index": 1,
+          "name": "desert_motif_r0c1",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r0c1.png",
+          "rgba_sha256": "38ff9032eb7ae6f84e5681c7a56521fff0e14ed5f03d4477996eae0d4a12872a"
+        },
+        {
+          "index": 2,
+          "name": "desert_motif_r0c2",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r0c2.png",
+          "rgba_sha256": "8bcf27e70a9574b2e0f110c54a01fb18f2e5be2b79604ba1a1cf797b39f780f6"
+        },
+        {
+          "index": 3,
+          "name": "desert_motif_r1c0",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r1c0.png",
+          "rgba_sha256": "ade55fcde536e0d5ef333efa30b434907d3bc92604b6d9e510b9aab2188ec20b"
+        },
+        {
+          "index": 4,
+          "name": "desert_motif_r1c1",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r1c1.png",
+          "rgba_sha256": "e50148d77c71c0b0c875664f61234d3532023a5794a7b924b1f2b6381e77dd82"
+        },
+        {
+          "index": 5,
+          "name": "desert_motif_r1c2",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r1c2.png",
+          "rgba_sha256": "e70cb85be39f60a92e2676d7b31fd0cb7ba9e80e4bdcbd3511793d14342527bc"
+        },
+        {
+          "index": 6,
+          "name": "desert_motif_r2c0",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r2c0.png",
+          "rgba_sha256": "e3047bfb011e7f2aefd3698fa442af5e0a8ced06daeea5c1d331aa15c43902af"
+        },
+        {
+          "index": 7,
+          "name": "desert_motif_r2c1",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r2c1.png",
+          "rgba_sha256": "b4602e2a23650f2bcd8837f9f336ebbd4d0be9b65c6e50b03adda4e3b55b814d"
+        },
+        {
+          "index": 8,
+          "name": "desert_motif_r2c2",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_motif_r2c2.png",
+          "rgba_sha256": "23bb6c2afcc9d799f1770546a8d865886bd83e5e034f196505e7efed5285acc9"
+        }
+      ]
+    },
+    {
+      "id": "desert_transitions",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "terrain_transitions",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_terrain",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_transitions/atlas.json",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        16
+      ],
+      "frames": [
+        "desert_over_hardpan_edge_n",
+        "desert_over_hardpan_edge_e",
+        "desert_over_hardpan_edge_s",
+        "desert_over_hardpan_edge_w",
+        "desert_over_hardpan_corner_nw",
+        "desert_over_hardpan_corner_ne",
+        "desert_over_hardpan_corner_sw",
+        "desert_over_hardpan_corner_se",
+        "desert_over_hardpan_inner_nw",
+        "desert_over_hardpan_inner_ne",
+        "desert_over_hardpan_inner_sw",
+        "desert_over_hardpan_inner_se"
+      ],
+      "source_sha256": "362eb2f8384c958c53a2ca21aafb8706f7464a4e2fc554dedef68b8b1ae0a8fa",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_over_hardpan_edge_n",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_edge_n.png",
+          "rgba_sha256": "57fdbc36266d07a5d22d2e3f1a156dff124e3d5f224b98dd9ab94fa5abe3502b"
+        },
+        {
+          "index": 1,
+          "name": "desert_over_hardpan_edge_e",
+          "rect": [
+            33,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_edge_e.png",
+          "rgba_sha256": "ac7660daa84e798ec1ab06d50c00a7a71f2b16972d41ef9b9e6927fdbcb6899e"
+        },
+        {
+          "index": 2,
+          "name": "desert_over_hardpan_edge_s",
+          "rect": [
+            66,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_edge_s.png",
+          "rgba_sha256": "7a215644016fd0a8e5e1dfbfc1d763d2a1620d184da41ca84064036dc8fb30a5"
+        },
+        {
+          "index": 3,
+          "name": "desert_over_hardpan_edge_w",
+          "rect": [
+            99,
+            0,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_edge_w.png",
+          "rgba_sha256": "ca763ce06cb451ee99f09064706bacaa8690d8d732dd362fb55a68701b426b59"
+        },
+        {
+          "index": 4,
+          "name": "desert_over_hardpan_corner_nw",
+          "rect": [
+            0,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_corner_nw.png",
+          "rgba_sha256": "1d434e682a8f55adcc59d9f5d90ec87dd4acde0189ca92abec354cb9f953d105"
+        },
+        {
+          "index": 5,
+          "name": "desert_over_hardpan_corner_ne",
+          "rect": [
+            33,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_corner_ne.png",
+          "rgba_sha256": "04a3d21dd1744c1ff35723f69809b16f66494eff6771262ed8c18b440095854a"
+        },
+        {
+          "index": 6,
+          "name": "desert_over_hardpan_corner_sw",
+          "rect": [
+            66,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_corner_sw.png",
+          "rgba_sha256": "9a4a7f33980cfcfcc891131e372e6c3392d820959b4e1c918cd28176119fd0b7"
+        },
+        {
+          "index": 7,
+          "name": "desert_over_hardpan_corner_se",
+          "rect": [
+            99,
+            33,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_corner_se.png",
+          "rgba_sha256": "66be57d8d59b8c98e87453f0a82f98c793e004533b5b033bdca3b2517795a78d"
+        },
+        {
+          "index": 8,
+          "name": "desert_over_hardpan_inner_nw",
+          "rect": [
+            0,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_inner_nw.png",
+          "rgba_sha256": "2912b5dd8ad90b671caf6e1cf2d18fdff2041b4ee785ae0a54099fa4355e5de6"
+        },
+        {
+          "index": 9,
+          "name": "desert_over_hardpan_inner_ne",
+          "rect": [
+            33,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_inner_ne.png",
+          "rgba_sha256": "36ff91a5bc065bf79c78dace3b70843b8dbce9d14dec862d9dda443837dc9e64"
+        },
+        {
+          "index": 10,
+          "name": "desert_over_hardpan_inner_sw",
+          "rect": [
+            66,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_inner_sw.png",
+          "rgba_sha256": "06d07a6c010bb3027c9c96a1fbd96078121d65b77b63843da9cd3a417388d691"
+        },
+        {
+          "index": 11,
+          "name": "desert_over_hardpan_inner_se",
+          "rect": [
+            99,
+            66,
+            32,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            16
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_over_hardpan_inner_se.png",
+          "rgba_sha256": "9dee672d58a8764551ddcd61dce09642c2889a7caef40251b2de10660a45e027"
+        }
+      ]
+    },
+    {
+      "id": "desert_sandstone_spire",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_props",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_prop_sandstone_spire.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_sandstone_spire/atlas.json",
+      "canvas": [
+        44,
+        48
+      ],
+      "pivot": [
+        22,
+        48
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 13.0,
+        "collision_offset_y_px": -7.0,
+        "deco_type_ref": "ROCK_LARGE"
+      },
+      "frames": [
+        "desert_sandstone_spire"
+      ],
+      "source_sha256": "692bedc75cd8c7f780235da7955f445a96bf618cc0baced4b32c941a6b40c356",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_sandstone_spire",
+          "rect": [
+            0,
+            0,
+            44,
+            48
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            22,
+            48
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_sandstone_spire.png",
+          "rgba_sha256": "00685172c8ad7417071d19a755858720431a30d17ad0ec7d72c0fb9f67e774db"
+        }
+      ]
+    },
+    {
+      "id": "desert_dry_scrub",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_props",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_prop_dry_scrub.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_dry_scrub/atlas.json",
+      "canvas": [
+        32,
+        26
+      ],
+      "pivot": [
+        16,
+        26
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "desert_dry_scrub"
+      ],
+      "source_sha256": "0a78a2a62ded1f74f73a2940847fe1e257850ea3f8c2ad8d9f7cc7f2c9180acf",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_dry_scrub",
+          "rect": [
+            0,
+            0,
+            32,
+            26
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            26
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_dry_scrub.png",
+          "rgba_sha256": "c8addd58da8c5bfec58ab761e25618f0f1ef491c105aeceff2f3a3a32fab0cb1"
+        }
+      ]
+    },
+    {
+      "id": "desert_bleached_driftwood",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_props",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_prop_bleached_driftwood.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_bleached_driftwood/atlas.json",
+      "canvas": [
+        38,
+        22
+      ],
+      "pivot": [
+        19,
+        22
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "LOG"
+      },
+      "frames": [
+        "desert_bleached_driftwood"
+      ],
+      "source_sha256": "fdb89072c2e4a4f62dff4f067167d0aeb3c33a147067f1291a4b5fb11e734473",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_bleached_driftwood",
+          "rect": [
+            0,
+            0,
+            38,
+            22
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            19,
+            22
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_bleached_driftwood.png",
+          "rgba_sha256": "a361bbf8123e58fa596b6031443568ca5c148b45befc99085324a59e71da2262"
+        }
+      ]
+    },
+    {
+      "id": "desert_arid_tuft",
+      "owner": "worker-c",
+      "biome": "DESERT",
+      "category": "prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "desert_props",
+      "source": "assets/sources/map_art_pass/ma2/desert/desert_prop_arid_tuft.json",
+      "atlas": "docs/previews/map_art_pass/ma2/desert/atlases/desert_arid_tuft/atlas.json",
+      "canvas": [
+        24,
+        20
+      ],
+      "pivot": [
+        12,
+        20
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "BUSH"
+      },
+      "frames": [
+        "desert_arid_tuft"
+      ],
+      "source_sha256": "9c809bb5ff26f0447bc5514b67be0a039cdaafff301764ff72f6c8e3fd71c8ef",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "desert_arid_tuft",
+          "rect": [
+            0,
+            0,
+            24,
+            20
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            12,
+            20
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/desert/native/desert_arid_tuft.png",
+          "rgba_sha256": "34c07f344f8c1b7efd2c952d40eb75faf8ffc72b0d70c03d56c11dbafd619da4"
+        }
+      ]
+    },
+    {
+      "id": "ruins_broken_pillar",
+      "owner": "worker-c",
+      "biome": "RUINS",
+      "category": "landmark_prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "ruins_props",
+      "source": "assets/sources/map_art_pass/ma2/ruins/ruins_prop_broken_pillar.json",
+      "atlas": "docs/previews/map_art_pass/ma2/ruins/atlases/ruins_broken_pillar/atlas.json",
+      "canvas": [
+        32,
+        48
+      ],
+      "pivot": [
+        16,
+        48
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 14.0,
+        "collision_offset_y_px": -10.0,
+        "deco_type_ref": "RUINS"
+      },
+      "frames": [
+        "ruins_broken_pillar"
+      ],
+      "source_sha256": "6a162180152056ea711e3e8a3859d9193c4fc71f604a4a2d2ed5cf602c7d51d9",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "ruins_broken_pillar",
+          "rect": [
+            0,
+            0,
+            32,
+            48
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            48
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/ruins/native/ruins_broken_pillar.png",
+          "rgba_sha256": "da1b40d507d45781430e26238ab704f1daa0b88f9ee7c74bde9a9b441e9154e3"
+        }
+      ]
+    },
+    {
+      "id": "ruins_rune_slab",
+      "owner": "worker-c",
+      "biome": "RUINS",
+      "category": "landmark_prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "ruins_props",
+      "source": "assets/sources/map_art_pass/ma2/ruins/ruins_prop_rune_slab.json",
+      "atlas": "docs/previews/map_art_pass/ma2/ruins/atlases/ruins_rune_slab/atlas.json",
+      "canvas": [
+        32,
+        28
+      ],
+      "pivot": [
+        16,
+        28
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 10.0,
+        "collision_offset_y_px": -5.0,
+        "deco_type_ref": "RUINS"
+      },
+      "frames": [
+        "ruins_rune_slab"
+      ],
+      "source_sha256": "b2d9fa2ad54cde62c1b1d6d964717bc352c02a7111245c38569392eb33ea1d27",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "ruins_rune_slab",
+          "rect": [
+            0,
+            0,
+            32,
+            28
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            28
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/ruins/native/ruins_rune_slab.png",
+          "rgba_sha256": "3574287bf479b31ffdbbb052bc8db2aad5945cf42510088875ff30959d131d8b"
+        }
+      ]
+    },
+    {
+      "id": "ruins_rubble_pile",
+      "owner": "worker-c",
+      "biome": "RUINS",
+      "category": "landmark_prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "ruins_props",
+      "source": "assets/sources/map_art_pass/ma2/ruins/ruins_prop_rubble_pile.json",
+      "atlas": "docs/previews/map_art_pass/ma2/ruins/atlases/ruins_rubble_pile/atlas.json",
+      "canvas": [
+        32,
+        22
+      ],
+      "pivot": [
+        16,
+        22
+      ],
+      "footprint": {
+        "solid": false,
+        "collision_radius_px": 0.0,
+        "collision_offset_y_px": 0.0,
+        "deco_type_ref": "LOG"
+      },
+      "frames": [
+        "ruins_rubble_pile"
+      ],
+      "source_sha256": "a21c86048920a47f47ffab58672cc9f71d51eac2ad69671f9ba86f65add18c18",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "ruins_rubble_pile",
+          "rect": [
+            0,
+            0,
+            32,
+            22
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            16,
+            22
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/ruins/native/ruins_rubble_pile.png",
+          "rgba_sha256": "beae2ec78f15cec29b3b180dccbd9d7f7c1cf7e4c117cb088ad5414f6fa45592"
+        }
+      ]
+    },
+    {
+      "id": "ruins_weathered_cluster",
+      "owner": "worker-c",
+      "biome": "RUINS",
+      "category": "landmark_prop",
+      "origin": "original_native_pixel_authoring_ma2",
+      "palette_key": "ruins_props",
+      "source": "assets/sources/map_art_pass/ma2/ruins/ruins_prop_weathered_cluster.json",
+      "atlas": "docs/previews/map_art_pass/ma2/ruins/atlases/ruins_weathered_cluster/atlas.json",
+      "canvas": [
+        40,
+        32
+      ],
+      "pivot": [
+        20,
+        32
+      ],
+      "footprint": {
+        "solid": true,
+        "collision_radius_px": 12.0,
+        "collision_offset_y_px": -6.0,
+        "deco_type_ref": "RUINS"
+      },
+      "frames": [
+        "ruins_weathered_cluster"
+      ],
+      "source_sha256": "af262944d8b8b8e0add5ff406ff9ef4e7fdeb75f4a3d3e7f36e22d9a20a6022e",
+      "frame_records": [
+        {
+          "index": 0,
+          "name": "ruins_weathered_cluster",
+          "rect": [
+            0,
+            0,
+            40,
+            32
+          ],
+          "duration_ms": 100,
+          "pivot": [
+            20,
+            32
+          ],
+          "native_png": "docs/previews/map_art_pass/ma2/ruins/native/ruins_weathered_cluster.png",
+          "rgba_sha256": "56dd7f283849beae06da98073137a788574cef42f2ba9963a6fe63756fc0b709"
+        }
+      ]
+    }
+  ],
+  "ref_actors": [
+    {
+      "id": "ref_wizard_idle_frame0",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/wizard_idle_frame0.png",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        29
+      ]
+    },
+    {
+      "id": "ref_melee_fiend",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/melee_fiend.png",
+      "canvas": [
+        32,
+        32
+      ],
+      "pivot": [
+        16,
+        29
+      ]
+    },
+    {
+      "id": "ref_spell_fire",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/spell_fire.png",
+      "canvas": [
+        24,
+        24
+      ],
+      "pivot": [
+        12,
+        12
+      ]
+    },
+    {
+      "id": "ref_spell_ice",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/spell_ice.png",
+      "canvas": [
+        24,
+        24
+      ],
+      "pivot": [
+        12,
+        12
+      ]
+    }
+  ],
+  "motif_verification": {
+    "forest": {
+      "outer_perimeter_exact": true,
+      "x=32": 27,
+      "y=32": 43,
+      "x=64": 34,
+      "y=64": 39
+    },
+    "plains": {
+      "outer_perimeter_exact": true,
+      "x=32": 35,
+      "y=32": 34,
+      "x=64": 19,
+      "y=64": 39
+    },
+    "tundra": {
+      "outer_perimeter_exact": true,
+      "x=32": 38,
+      "y=32": 49,
+      "x=64": 36,
+      "y=64": 47
+    },
+    "taiga": {
+      "outer_perimeter_exact": true,
+      "x=32": 38,
+      "y=32": 51,
+      "x=64": 40,
+      "y=64": 50
+    },
+    "desert": {
+      "outer_perimeter_exact": true,
+      "x=32": 43,
+      "y=32": 49,
+      "x=64": 44,
+      "y=64": 48
+    }
+  }
+}

@@ -9,8 +9,11 @@ import com.badlogic.gdx.files.FileHandle;
 import com.spellstorm.assets.AssetRegistry;
 import com.spellstorm.assets.AssetRegistry.FontId;
 import com.spellstorm.assets.AssetRegistry.TextureId;
+import com.spellstorm.assets.BiomeArtRegistry;
+import com.spellstorm.assets.BiomeArtRegistry.BiomeAtlasId;
 import com.spellstorm.core.EngineConfig;
 import com.spellstorm.core.SpellStormGame;
+import com.spellstorm.world.WorldSaveResult;
 
 import java.io.File;
 
@@ -35,6 +38,21 @@ public class DesktopLauncher {
         if (config.isHeadless()) {
             runHeadlessVerification(config);
             return;
+        }
+
+        if (config.hasWorldSavePath()
+                || config.hasScenario("f2-world-save-write")
+                || config.hasScenario("f2-world-save-read")
+                || config.hasScenario("f2-world-save-empty-replace")) {
+            WorldSaveResult preflight = SpellStormGame.preflightWorldSave(config);
+            boolean allowMissingNewWorld = preflight.getStatus() == WorldSaveResult.Status.NOT_FOUND
+                    && !config.hasScenario("f2-world-save-read")
+                    && !config.hasScenario("f2-world-save-empty-replace");
+            if (!preflight.isSuccess() && !allowMissingNewWorld) {
+                System.err.println("[WorldSave ERROR] " + preflight.getStatus() + ": " + preflight.getMessage());
+                System.exit(1);
+                return;
+            }
         }
 
         Lwjgl3ApplicationConfiguration lwjglConfig = new Lwjgl3ApplicationConfiguration();
@@ -140,6 +158,22 @@ public class DesktopLauncher {
             System.exit(1);
         }
         verifiedCount++;
+
+        // 4. Verify runtime MA.3 biome atlases (6 PNG atlases + 1 manifest = 7 assets; total 48)
+        if (!isAssetPresent("textures", BiomeArtRegistry.MANIFEST_SUBPATH)) {
+            System.err.println("[SpellStorm ERROR] Missing asset: textures/" + BiomeArtRegistry.MANIFEST_SUBPATH);
+            System.exit(1);
+        }
+        verifiedCount++;
+
+        for (BiomeAtlasId atlasId : BiomeAtlasId.values()) {
+            String relPath = atlasId.getSubPath();
+            if (!isAssetPresent("textures", relPath)) {
+                System.err.println("[SpellStorm ERROR] Missing asset: textures/" + relPath);
+                System.exit(1);
+            }
+            verifiedCount++;
+        }
 
         System.out.println("[SpellStorm] Headless verification completed successfully: all " + verifiedCount + " assets verified.");
         System.exit(0);

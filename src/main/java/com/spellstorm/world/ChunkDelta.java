@@ -31,6 +31,14 @@ public class ChunkDelta implements Serializable {
     public static final int CURRENT_SCHEMA_VERSION = 2;
     public static final int UNKNOWN_VERSION = 0;
 
+    private static final Short[] LOCAL_TILE_KEYS = new Short[Chunk.TILE_COUNT];
+
+    static {
+        for (int i = 0; i < LOCAL_TILE_KEYS.length; i++) {
+            LOCAL_TILE_KEYS[i] = (short) i;
+        }
+    }
+
     public enum LegacyProvenance {
         NONE,
         UNSPECIFIED_LEGACY,
@@ -335,6 +343,30 @@ public class ChunkDelta implements Serializable {
 
     public Map<Short, Byte> getTileModifications() {
         return Collections.unmodifiableMap(tileModifications);
+    }
+
+    public boolean hasTileModifications() {
+        return !tileModifications.isEmpty();
+    }
+
+    /**
+     * Zero-allocation read-only lookup for a single persisted local tile override, or {@code null}
+     * if this delta has no valid modification at {@code (localX, localY)}.
+     */
+    public TileType getTileModification(int localX, int localY) {
+        if (localX < 0 || localX >= Chunk.CHUNK_TILES || localY < 0 || localY >= Chunk.CHUNK_TILES
+                || tileModifications.isEmpty()) {
+            return null;
+        }
+        Byte raw = tileModifications.get(LOCAL_TILE_KEYS[(localY << 5) | localX]);
+        if (raw == null) {
+            return null;
+        }
+        int rawId = raw & 0xFF;
+        if (rawId < 0 || rawId > TileType.BRIDGE_V.getId()) {
+            return null;
+        }
+        return TileType.fromId(rawId);
     }
 
     public Set<Long> getRemovedObstacleIds() {

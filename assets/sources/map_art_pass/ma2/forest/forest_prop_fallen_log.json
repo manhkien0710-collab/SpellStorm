@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "name": "forest_fallen_log",
+  "canvas": [
+    40,
+    24
+  ],
+  "pivot": [
+    20,
+    24
+  ],
+  "palette": {
+    "o": "#14101a",
+    "i": "#18262e",
+    "v": "#1f3834",
+    "D": "#284d35",
+    "d": "#366638",
+    "m": "#4f803c",
+    "l": "#6ea145",
+    "L": "#91bd4f",
+    "h": "#b3d665",
+    "K": "#291a16",
+    "k": "#3f2922",
+    "b": "#593b2f",
+    "w": "#78513e",
+    "u": "#96694f",
+    "U": "#b58565",
+    "f": "#9e7d52",
+    "F": "#cfb07c",
+    "c": "#ebd4a4"
+  },
+  "frames": [
+    {
+      "name": "forest_fallen_log",
+      "duration_ms": 100,
+      "rows": [
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        "..........................oo............",
+        ".............ooo.........ouKo...........",
+        "...........oohLho...ooo.oUuwko..........",
+        ".....o....ohLLLlmo.ohLhoouwbkooo........",
+        "....ouooooooooooo.ohLLlmoowLhuuuo.......",
+        "....oUUuuuulmmdDooollmmmduLlmuuuuo......",
+        "....oUbbuuuudDvUUuuumdDduumdDUuuwwo.....",
+        "...oUbbKbuuwuuuKuuuuuUuuuuwwwwwwwwo.....",
+        "...oUbKKibwwwwkKbuuucccwwwwwwKbbbbo.....",
+        "...oUbKKibbbbbwwwwwcFFFfbbbbbwwwwo......",
+        "...oubKKibwwwwwhLwbbfffwccwwwwwbbko.....",
+        "...owkKKikbbkbLlmwwbbbbcFFfkkkkkbbo.....",
+        "....owkkkwhLbbbdDbbbbkkkffbbbLhkkko.....",
+        "....owwkwLlmkkkkkkkkkkkkkkkklmmKKo......",
+        "....oKKwKdDvKbkbKKKKKKbkKKKKdDvKKo......",
+        ".....ooooooookKKooooooKKooooooooo.......",
+        ".............ooo......oo................"
+      ]
+    }
+  ]
+}

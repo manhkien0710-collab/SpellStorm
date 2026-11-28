@@ -1,0 +1,213 @@
+{
+  "tile_size": 32,
+  "size": [
+    12,
+    8
+  ],
+  "tilesets": [
+    "taiga_ground.json",
+    "taiga_motif_3x3.json",
+    "taiga_transitions.json",
+    "taiga_prop_spruce_tree.json",
+    "taiga_prop_dead_snag.json",
+    "taiga_prop_fallen_pine_log.json",
+    "taiga_prop_lichen_rock.json",
+    "../../ma1/ref_actors/wizard_idle_frame0.png",
+    "../../ma1/ref_actors/melee_fiend.png",
+    "../../ma1/ref_actors/spell_fire.png",
+    "../../ma1/ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "123GBVGVB123",
+        "456RLLLLR456",
+        "789LLLLLL789",
+        "BVGLLLLLLGVB",
+        "GBGLLLLLL123",
+        "123LLLLGG456",
+        "456GGVRBG789",
+        "789VGGBVGGVG"
+      ],
+      "legend": {
+        "G": "taiga_ground_base",
+        "V": "taiga_ground_var_pine_needles",
+        "R": "taiga_ground_var_boreal_lichen",
+        "B": "taiga_ground_base",
+        "L": "taiga_peat_fill",
+        "1": "taiga_motif_r0c0",
+        "2": "taiga_motif_r0c1",
+        "3": "taiga_motif_r0c2",
+        "4": "taiga_motif_r1c0",
+        "5": "taiga_motif_r1c1",
+        "6": "taiga_motif_r1c2",
+        "7": "taiga_motif_r2c0",
+        "8": "taiga_motif_r2c1",
+        "9": "taiga_motif_r2c2"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNY....",
+        "...Zi..jY...",
+        "...W....E...",
+        "...W..lSQ...",
+        "...XSSQ.....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "taiga_over_peat_edge_n",
+        "S": "taiga_over_peat_edge_s",
+        "W": "taiga_over_peat_edge_w",
+        "E": "taiga_over_peat_edge_e",
+        "Z": "taiga_over_peat_corner_nw",
+        "Y": "taiga_over_peat_corner_ne",
+        "X": "taiga_over_peat_corner_sw",
+        "Q": "taiga_over_peat_corner_se",
+        "i": "taiga_over_peat_inner_nw",
+        "j": "taiga_over_peat_inner_ne",
+        "k": "taiga_over_peat_inner_sw",
+        "l": "taiga_over_peat_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {
+      "sprite": "taiga_spruce_tree",
+      "tile": [
+        2,
+        2
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_spruce_tree",
+      "tile": [
+        9,
+        2
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_spruce_tree",
+      "tile": [
+        1,
+        6
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_dead_snag",
+      "tile": [
+        8,
+        1
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_fallen_pine_log",
+      "tile": [
+        4,
+        5
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_lichen_rock",
+      "tile": [
+        9,
+        5
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "taiga_lichen_rock",
+      "tile": [
+        3,
+        6
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "wizard_idle_frame0",
+      "tile": [
+        5,
+        3
+      ],
+      "shadow": true,
+      "seat": -3
+    },
+    {
+      "sprite": "melee_fiend",
+      "tile": [
+        7,
+        3
+      ],
+      "shadow": true,
+      "seat": -3,
+      "flip": "x"
+    },
+    {
+      "sprite": "spell_fire",
+      "at": [
+        196,
+        102
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "spell_ice",
+      "at": [
+        132,
+        110
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "wizard_idle_frame0",
+      "tile": [
+        5,
+        7
+      ],
+      "shadow": true,
+      "seat": -3
+    },
+    {
+      "sprite": "melee_fiend",
+      "tile": [
+        7,
+        7
+      ],
+      "shadow": true,
+      "seat": -3,
+      "flip": "x"
+    },
+    {
+      "sprite": "spell_fire",
+      "at": [
+        196,
+        232
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "spell_ice",
+      "at": [
+        132,
+        238
+      ],
+      "z": 10
+    }
+  ]
+}

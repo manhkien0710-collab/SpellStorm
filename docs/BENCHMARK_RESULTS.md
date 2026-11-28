@@ -1,13 +1,13 @@
 # Milestone 4 Headless Simulation Timing & Memory Benchmark Report
 
 **Milestone**: Phase C Playable Prototype & Gate 2 Delivery  
-**Timestamp**: 2026-11-25T07:01:07Z  
+**Timestamp**: 2026-11-27T15:59:14Z  
 **Branch**: `feature/infinite-world`  
-**Commit**: `5bf81a2+working-tree`  
-**Base Commit**: `5bf81a2b930a08bae9471edf760d668678050954`  
+**Commit**: `1270a95+working-tree`  
+**Base Commit**: `1270a95660affc8ad5d76e30506d5fe1880cc361`  
 **Working Tree Dirty**: `true`  
-**Source Fingerprint (SHA-256)**: `a0390b5f4da9d58ef0173bc81fcd71f0cac7c5f0dbc47e00d16ea6a774a349ba` (198 source/test/build files; report output excluded)  
-**Dirty Paths (excluding report)**: `AGENTS.md, docs/handoffs/ANTIGRAVITY_NEXT.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND2.md, docs/handoffs/ANTIGRAVITY_NEXT_ROUND3.md, docs/handoffs/ANTIGRAVITY_PHASE_D_FOLLOWUP_RESPONSE.md, docs/handoffs/ANTIGRAVITY_PHASE_D_RESPONSE.md, docs/handoffs/ANTIGRAVITY_PHASE_D_REVIEW_FOLLOWUP.md, docs/handoffs/ANTIGRAVITY_PHASE_D_START.md, docs/handoffs/ANTIGRAVITY_PHASE_E_FOLLOWUP_RESPONSE.md, docs/handoffs/ANTIGRAVITY_PHASE_E_RESPONSE.md, docs/handoffs/ANTIGRAVITY_PHASE_E_REVIEW_FOLLOWUP.md, docs/handoffs/ANTIGRAVITY_PHASE_E_START.md, ... (+88 more)`  
+**Source Fingerprint (SHA-256)**: `e0b9f07680cd458c93b6df1010b768c6950372f5b0f740e26c89aff9d6ad9a95` (208 source/test/build files; report output excluded)  
+**Dirty Paths (excluding report)**: `AGENTS.md, assets/sources/map_art_pass/ma1/STYLE_BRIEF.md, assets/sources/map_art_pass/ma1/manifest.json, assets/sources/map_art_pass/ma1/ref_actors/melee_fiend.png, assets/sources/map_art_pass/ma1/ref_actors/spell_fire.png, assets/sources/map_art_pass/ma1/ref_actors/spell_ice.png, assets/sources/map_art_pass/ma1/ref_actors/wizard_idle_frame0.png, assets/sources/map_art_pass/ma1/rev1/forest_ground.json, assets/sources/map_art_pass/ma1/rev1/forest_prop_canopy_tree.json, assets/sources/map_art_pass/ma1/rev1/forest_prop_moss_stump.json, assets/sources/map_art_pass/ma1/rev1/forest_transitions.json, assets/sources/map_art_pass/ma1/rev1/scene_biome_junction_sample.json, ... (+1439 more)`  
 **Simulated Viewport Target**: 1280x720 (60 Hz / 16.67 ms CPU simulation budget)  
 **Test Class**: `com.spellstorm.benchmark.InfiniteWorldPerformanceBenchmarkTest`  
 **Scope & Limitation**: Pure CPU simulation + JVM heap benchmark under LibGDX `HeadlessApplication` + Mock `GL20`. Does **NOT** measure OpenGL GPU renderer FPS, VRAM, audio hardware, window VSync, or human input loop (`Chưa xác nhận` outside live LWJGL3 runtime).  
@@ -16,10 +16,10 @@
 
 | Metric | Target Budget | Measured Value | Headroom / Margin | Benchmark Check |
 |---|---|---|---|---|
-| **Average CPU Sim Step** | < 16.67 ms (60 Hz budget) | **0.047 ms** (21414.2 sim-steps/s CPU) | **+99.7%** | **PASS** |
-| **95th Percentile (P95)** | < 14.00 ms | **0.075 ms** | **+99.5%** | **PASS** |
-| **99th Percentile (P99)** | < 16.60 ms | **0.136 ms** | **+99.2%** | **PASS** |
-| **Resident JVM Heap** | < 60.0 MB | **9.13 MB** | **+50.9 MB** | **PASS** |
+| **Average CPU Sim Step** | < 16.67 ms (60 Hz budget) | **0.115 ms** (8695.6 sim-steps/s CPU) | **+99.3%** | **PASS** |
+| **95th Percentile (P95)** | < 14.00 ms | **0.326 ms** | **+97.7%** | **PASS** |
+| **99th Percentile (P99)** | < 16.60 ms | **0.639 ms** | **+96.1%** | **PASS** |
+| **Resident JVM Heap** | < 60.0 MB | **9.28 MB** | **+50.7 MB** | **PASS** |
 | **Active Chunk Cache Size** | <= 64 chunks | **64 chunks** | Within capacity | **PASS** |
 | **Exploration Distance** | >= 20 chunks | **20 chunks** | Multi-quadrant | **PASS** |
 | **Floating Origin Rebases** | >= 5 shifts | **19 shifts** | Zero-glitch shifts | **PASS** |
@@ -28,12 +28,12 @@
 
 | Percentile | CPU Step Duration (ms) | Headless CPU Throughput (steps/s) |
 |---|---|---|
-| Minimum (Best) | 0.008 ms | 119961.6 steps/s |
-| P50 (Median) | 0.033 ms | 30384.1 steps/s |
-| P90 | 0.066 ms | 15114.0 steps/s |
-| P95 (Upper SLA) | 0.075 ms | 13388.7 steps/s |
-| P99 (Tail Latency) | 0.136 ms | 7330.6 steps/s |
-| Maximum (Worst) | 1.845 ms | 541.9 steps/s |
+| Minimum (Best) | 0.017 ms | 59322.5 steps/s |
+| P50 (Median) | 0.036 ms | 27603.0 steps/s |
+| P90 | 0.240 ms | 4171.8 steps/s |
+| P95 (Upper SLA) | 0.326 ms | 3068.0 steps/s |
+| P99 (Tail Latency) | 0.639 ms | 1564.6 steps/s |
+| Maximum (Worst) | 7.001 ms | 142.8 steps/s |
 
 ## 3. Workload Configuration
 

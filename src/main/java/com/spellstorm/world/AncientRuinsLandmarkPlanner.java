@@ -134,9 +134,14 @@ public final class AncientRuinsLandmarkPlanner {
         }
 
         public Obstacle toLocalObstacle(int cx, int cy) {
+            return toLocalObstacle(cx, cy, BiomeType.PLAINS);
+        }
+
+        public Obstacle toLocalObstacle(int cx, int cy, BiomeType biome) {
             float localX = (float) (globalPxX - (long) cx * (long) Chunk.CHUNK_SIZE_PX);
             float localY = (float) (globalPxY - (long) cy * (long) Chunk.CHUNK_SIZE_PX);
-            return new Obstacle(type, localX, localY, solid, stableId);
+            return new Obstacle(type, localX, localY, solid, stableId, true,
+                    BiomePropAppearance.resolve(biome, type, stableId, true));
         }
     }
 

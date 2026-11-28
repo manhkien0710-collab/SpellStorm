@@ -1,0 +1,66 @@
+{
+  "tile_size": 32,
+  "size": [10, 6],
+  "tilesets": [
+    "forest_ground.json",
+    "forest_transitions.json",
+    "forest_prop_canopy_tree.json",
+    "forest_prop_moss_stump.json",
+    "tundra_ground.json",
+    "tundra_transitions.json",
+    "tundra_prop_frost_boulder.json",
+    "tundra_prop_frost_scrub.json",
+    "../ref_actors/wizard_idle_frame0.png",
+    "../ref_actors/spell_fire.png",
+    "../ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "GVRGUTTCTT",
+        "RGGUUTCTCT",
+        "GGRUTTTVTT",
+        "VTTTTTCCTT",
+        "TTTTCCSTCT",
+        "TCTCTTTVTT"
+      ],
+      "legend": {
+        "G": "forest_ground_base",
+        "V": "forest_ground_var_leaves",
+        "R": "forest_ground_var_moss_roots",
+        "U": "forest_loam_fill",
+        "T": "tundra_ground_base",
+        "C": "tundra_ground_var_frost_crust",
+        "S": "tundra_ground_var_lichen"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "....ET....",
+        "....ET....",
+        "...jQT....",
+        "SSS.......",
+        "..........",
+        ".........."
+      ],
+      "legend": {
+        "E": "forest_over_tundra_edge_e",
+        "S": "forest_over_tundra_edge_s",
+        "Q": "forest_over_tundra_corner_se",
+        "T": "forest_over_tundra_inner_nw",
+        "j": "forest_over_loam_edge_e"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "forest_canopy_tree", "tile": [1, 1], "shadow": true, "seat": -2},
+    {"sprite": "forest_moss_stump", "tile": [2, 2], "shadow": true, "seat": -1},
+    {"sprite": "tundra_frost_monolith", "tile": [8, 2], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [6, 4], "shadow": true, "seat": -1},
+    {"sprite": "wizard_idle_frame0", "tile": [4, 3], "shadow": true, "seat": -3},
+    {"sprite": "spell_fire", "at": [174, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [108, 106], "z": 10}
+  ]
+}

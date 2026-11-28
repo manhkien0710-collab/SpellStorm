@@ -138,4 +138,20 @@ public interface WorldGrid {
     default Chunk peekLoadedChunk(int cx, int cy) {
         return null;
     }
+
+    /**
+     * Non-loading lookup for a validated persisted tile override at chunk {@code (cx, cy)} and
+     * local tile {@code (lx, ly)}, returning {@code null} when absent or invalid.
+     */
+    default TileType peekStoredTileOverride(int cx, int cy, int lx, int ly) {
+        return null;
+    }
+
+    /**
+     * Non-loading revision token for persisted stored-delta border tile mutations along edge
+     * {@code edgeDir} ({@link Chunk#EDGE_N}..{@link Chunk#EDGE_W}) of chunk {@code (cx, cy)}.
+     */
+    default long peekStoredDeltaBorderVersion(int cx, int cy, int edgeDir) {
+        return 0L;
+    }
 }

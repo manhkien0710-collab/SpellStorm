@@ -1,0 +1,127 @@
+{
+  "tile_size": 32,
+  "size": [
+    10,
+    6
+  ],
+  "tilesets": [
+    "../../plains/plains_ground.json",
+    "../../plains/plains_transitions.json",
+    "../../plains/plains_prop_meadow_shrub.json",
+    "../../plains/plains_prop_wildflower_patch.json",
+    "../../forest/forest_ground.json",
+    "../../forest/forest_transitions.json",
+    "../../forest/forest_prop_canopy_tree.json",
+    "../../forest/forest_prop_mossy_boulder.json",
+    "../../../ma1/ref_actors/wizard_idle_frame0.png",
+    "../../../ma1/ref_actors/melee_fiend.png",
+    "../../../ma1/ref_actors/spell_fire.png",
+    "../../../ma1/ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "PPWPPFFMFF",
+        "PCPLPFFFFL",
+        "PPPFFFFFFF",
+        "PPFMMMFFFF",
+        "PFFFFFFLFF",
+        "FFFFFFMFFF"
+      ],
+      "legend": {
+        "P": "plains_ground_base",
+        "W": "plains_ground_var_wildflowers",
+        "C": "plains_ground_var_clover_tussock",
+        "L": "forest_ground_base",
+        "F": "forest_ground_base",
+        "M": "forest_ground_var_moss_ferns"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        ".........."
+      ],
+      "legend": {}
+    }
+  ],
+  "objects": [
+    {
+      "sprite": "plains_meadow_shrub",
+      "tile": [
+        1,
+        1
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_wildflower_patch",
+      "tile": [
+        2,
+        3
+      ],
+      "shadow": false,
+      "seat": -1
+    },
+    {
+      "sprite": "forest_canopy_tree",
+      "tile": [
+        8,
+        2
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "forest_mossy_boulder",
+      "tile": [
+        6,
+        4
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "wizard_idle_frame0",
+      "tile": [
+        4,
+        3
+      ],
+      "shadow": true,
+      "seat": -3
+    },
+    {
+      "sprite": "melee_fiend",
+      "tile": [
+        6,
+        3
+      ],
+      "shadow": true,
+      "seat": -3,
+      "flip": "x"
+    },
+    {
+      "sprite": "spell_fire",
+      "at": [
+        156,
+        102
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "spell_ice",
+      "at": [
+        96,
+        108
+      ],
+      "z": 10
+    }
+  ]
+}

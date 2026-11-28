@@ -1,0 +1,75 @@
+{
+  "tile_size": 32,
+  "size": [12, 8],
+  "tilesets": [
+    "tundra_ground.json",
+    "tundra_transitions.json",
+    "tundra_prop_frost_boulder.json",
+    "tundra_prop_frost_scrub.json",
+    "../ref_actors/wizard_idle_frame0.png",
+    "../ref_actors/melee_fiend.png",
+    "../ref_actors/spell_fire.png",
+    "../ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "GBVGBBVGBVGG",
+        "BVGRLLLLRGGV",
+        "GGRLLLLLLGVB",
+        "BVGLLLLLLRGB",
+        "GBGLLLLLLGVG",
+        "VGRLLLLGGVBG",
+        "BGVGGVRBGGVV",
+        "GGBVGGBVGGVG"
+      ],
+      "legend": {
+        "G": "tundra_ground_base",
+        "V": "tundra_ground_var_frost",
+        "R": "tundra_ground_var_lichen",
+        "B": "tundra_ground_base",
+        "L": "tundra_frost_path_fill"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNY....",
+        "...Zi..jY...",
+        "...W....E...",
+        "...W...lQ...",
+        "...XSSQ.....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "tundra_over_path_edge_n",
+        "S": "tundra_over_path_edge_s",
+        "W": "tundra_over_path_edge_w",
+        "E": "tundra_over_path_edge_e",
+        "Z": "tundra_over_path_corner_nw",
+        "Y": "tundra_over_path_corner_ne",
+        "X": "tundra_over_path_corner_sw",
+        "Q": "tundra_over_path_corner_se",
+        "i": "tundra_over_path_inner_nw",
+        "j": "tundra_over_path_inner_ne",
+        "k": "tundra_over_path_inner_sw",
+        "l": "tundra_over_path_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "tundra_frost_monolith", "tile": [2, 2], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_monolith", "tile": [9, 2], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_monolith", "tile": [1, 6], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [4, 5], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [9, 5], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [8, 1], "shadow": true, "seat": -2},
+    {"sprite": "wizard_idle_frame0", "tile": [5, 3], "shadow": true, "seat": -3},
+    {"sprite": "melee_fiend", "tile": [7, 3], "shadow": true, "seat": -3, "flip": "x"},
+    {"sprite": "spell_fire", "at": [196, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [132, 110], "z": 10}
+  ]
+}

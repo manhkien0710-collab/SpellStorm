@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "ruins_rubble_pile",
+  "canvas": [32, 22],
+  "pivot": [16, 22],
+  "palette": {
+    "o": "#14101a",
+    "i": "#1e222e",
+    "c": "#2e3445",
+    "s": "#444d63",
+    "m": "#616d87",
+    "l": "#8391ad",
+    "L": "#a6b4cf",
+    "v": "#244033",
+    "d": "#365d32",
+    "g": "#55803a",
+    "r": "#285f6e",
+    "R": "#3d8699",
+    "C": "#5fb2c4",
+    "K": "#291e18",
+    "k": "#4a392c"
+  },
+  "frames": [
+    {
+      "name": "ruins_rubble_pile",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        ".............ooooo..............",
+        "............oLLllmo.............",
+        "........ooooLlmmsico............",
+        ".......oLLllolmmscio............",
+        "......oLlmmoomssscioooo.........",
+        ".....oLlmmsioiccccLLllmo........",
+        "....oLlmrCRcooooolllmmico.......",
+        "...oLLlmrRrcoLLloolmmscioo......",
+        "..oLLlmmscccolmmsoicccLLlmo.....",
+        "..oLlmmssssiolmmssovdvlmmsio....",
+        "..oicccccccioimssiovgvmssscio...",
+        ".ooLlmmsvdgvoolcccolmmssssccio..",
+        ".oLLlmmsvddvoiccsciolmmcccciio..",
+        ".olmmsssmvvvoKccciioicckkkiiio..",
+        ".oKKKKKKKKKKoKKKKKKooKKKKKKKKo..",
+        "..ooooooooooooooooooooooooooo...",
+        "................................"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "name": "taiga_fallen_pine_log",
+  "canvas": [
+    40,
+    22
+  ],
+  "pivot": [
+    20,
+    22
+  ],
+  "palette": {
+    "o": "#14101a",
+    "v": "#1e3638",
+    "K": "#241819",
+    "k": "#382625",
+    "b": "#523832",
+    "w": "#6e4d41",
+    "u": "#8c6756",
+    "U": "#a68572",
+    "c": "#bf9f8c",
+    "t": "#618275",
+    "T": "#85a897",
+    "a": "#8f5430",
+    "A": "#b8713d"
+  },
+  "frames": [
+    {
+      "name": "taiga_fallen_pine_log",
+      "duration_ms": 100,
+      "rows": [
+        "........................................",
+        "........................................",
+        "........................................",
+        "........................................",
+        ".........................oo.............",
+        "........................oUco............",
+        ".......................oUubo............",
+        "......................oUbko.............",
+        ".....ooooooooooooooooooUbkooooooooo.....",
+        "....oUcUuuwuuuuuwwwwwwwbbkbbkkkbbkbo....",
+        "...oUccUbuwwwwwaAaaawwTTtwwbbbbkbkKbo...",
+        "..oUcUbKbuwwaaAAaaAAatTTTtwwbkbkKKuuco..",
+        "..oUcwbKbbwAAaaaAAaawtTTtwwbbkKKKbuUco..",
+        "..oUwwbKbbwwaaawwwwbbttTtvbbbKKKbubkKo..",
+        "...oUbbKKbbbwwwbbbbbbvvtvbbbbKKKbbkKo...",
+        "....oKKKbbbbbbbbbbbbbbbbbbbbKKKKKkKo....",
+        ".....oaaAKKKKKbbbKKKKKKKbbbbKKKKaako....",
+        "....oaAAaAKKKKKKKKKKKKKKKKKKKKKaAAAao...",
+        "...oaAaAAaaKtTtvKKKKKKKKKtTtvKaaAAaAao..",
+        "...oKaaAaAAvtTtvKaaAAaaKKtTtvKaAaKKaKo..",
+        "....oKKKaaKvvvvvKaaAAaKKKvvvvKKaaKKKKo..",
+        ".....oooooooooooooooooooooooooooooooo..."
+      ]
+    }
+  ]
+}

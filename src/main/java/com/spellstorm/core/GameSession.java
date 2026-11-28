@@ -56,6 +56,11 @@ import java.util.Random;
 public class GameSession implements FloatingOriginAware {
 
     public static final float BASE_PLAYER_PROJECTILE_SPEED = 280.0f;
+    public static final float FAR_ENEMY_LEASH_MIN_PX = com.spellstorm.systems.EnemySpawner.INFINITE_LEASH_MIN_PX;
+    public static final float FAR_ENEMY_LEASH_SPAWN_BUFFER_PX = com.spellstorm.systems.EnemySpawner.INFINITE_LEASH_BUFFER_PX;
+    public static final float FAR_ENEMY_CAMERA_MARGIN_PX = 96.0f;
+    public static final float FAR_ENEMY_GRACE_SECONDS = 1.0f;
+    public static final float BOSS_RELOCATE_RETRY_SECONDS = 1.5f;
 
     public enum WorldMode {
         TILE_MAP,
@@ -95,6 +100,9 @@ public class GameSession implements FloatingOriginAware {
     private boolean externalOverlayBlocking = false;
     private float matchElapsed = 0.0f;
     private int enemiesDefeated = 0;
+    private int normalDespawnedCount = 0;
+    private int bossRelocatedCount = 0;
+    private int bossRelocateDeferredCount = 0;
     private float overlayAutoTimer = 0.0f;
 
     // Spell mixture and shooting mode
@@ -104,6 +112,9 @@ public class GameSession implements FloatingOriginAware {
     private boolean toggleKeyHeld = false;
     private float modeNotificationTimer = 0.0f;
     private String modeNotificationText = "";
+    private boolean preserveWorldDeltasOnRestart = false;
+    private final Vector2D lastPlayerPos = new Vector2D();
+    private final Vector2D lastPlayerMoveDir = new Vector2D(1.0f, 0.0f);
 
     // =========================================================================
     // Constructors & Factories (Dual-Mode: TileMap vs InfiniteWorld)
@@ -127,6 +138,8 @@ public class GameSession implements FloatingOriginAware {
                 ? new Vector2D(arenaBounds.x + arenaBounds.width * 0.5f, arenaBounds.y + arenaBounds.height * 0.5f)
                 : new Vector2D(0.0f, 0.0f); // Crossroads of E-W Highway & N-S Trail
         this.player = new Player(initialPlayerPos);
+        this.lastPlayerPos.set(initialPlayerPos);
+        this.lastPlayerMoveDir.set(1.0f, 0.0f);
         this.camera = new GameCamera(1280.0f, 720.0f);
         if (arenaBounds != null) {
             this.camera.setWorldBounds(arenaBounds.x, arenaBounds.y, arenaBounds.width, arenaBounds.height);
@@ -263,7 +276,11 @@ public class GameSession implements FloatingOriginAware {
         camera.setCenter(player.getPosition().x, player.getPosition().y);
         if (infiniteWorld != null) {
             infiniteWorld.clearCache();
-            infiniteWorld.getChunkManager().resetSession();
+            if (preserveWorldDeltasOnRestart) {
+                infiniteWorld.getChunkManager().clear();
+            } else {
+                infiniteWorld.getChunkManager().resetSession();
+            }
             infiniteWorld.getChunkManager().updateStreaming(player.getPosition(), camera);
         }
 
@@ -286,7 +303,12 @@ public class GameSession implements FloatingOriginAware {
         // 5. Reset match timers and metrics
         matchElapsed = 0.0f;
         enemiesDefeated = 0;
+        normalDespawnedCount = 0;
+        bossRelocatedCount = 0;
+        bossRelocateDeferredCount = 0;
         overlayAutoTimer = 0.0f;
+        lastPlayerPos.set(player.getPosition());
+        lastPlayerMoveDir.set(1.0f, 0.0f);
 
         // 6. Reset active spell element mixture to base Fire
         activeMix.clear();
@@ -329,6 +351,21 @@ public class GameSession implements FloatingOriginAware {
         if (mode != null) {
             this.shootingMode = mode;
             this.player.setShootingMode(mode);
+        }
+    }
+
+    public boolean isPreserveWorldDeltasOnRestart() {
+        return preserveWorldDeltasOnRestart;
+    }
+
+    public void setPreserveWorldDeltasOnRestart(boolean preserve) {
+        this.preserveWorldDeltasOnRestart = preserve;
+    }
+
+    public void showNotification(String text, float durationSeconds) {
+        if (text != null && !text.isEmpty() && durationSeconds > 0.0f) {
+            this.modeNotificationText = text;
+            this.modeNotificationTimer = durationSeconds;
         }
     }
 
@@ -551,6 +588,12 @@ public class GameSession implements FloatingOriginAware {
         if (arenaBounds != null) {
             constrainEntityToBounds(player);
         }
+        float moveDx = player.getX() - lastPlayerPos.x;
+        float moveDy = player.getY() - lastPlayerPos.y;
+        if (moveDx * moveDx + moveDy * moveDy > 1e-4f) {
+            lastPlayerMoveDir.set(moveDx, moveDy).nor();
+        }
+        lastPlayerPos.set(player.getPosition());
 
         // Camera smoothly follows player
         camera.update(player.getPosition().x, player.getPosition().y, dt);
@@ -575,12 +618,15 @@ public class GameSession implements FloatingOriginAware {
             player.setAimTarget(safeWorldMouse);
         }
 
+        // Enforce InfiniteWorld enemy leash/relocation before spawning so freed cap slots can replenish
+        enforceInfiniteWorldEnemyLeash(dt);
+
         // Update enemy spawner
         spawner.update(dt, player.getPosition(), enemies);
 
         // Update enemies: AI steering & boundaries
         for (Enemy enemy : enemies) {
-            if (!enemy.isAlive()) {
+            if (!enemy.isAlive() || enemy.isAwaitingRelocation()) {
                 continue;
             }
             enemy.updateAIWithGrid(dt, player.getPosition(), worldGrid, pathfinder);
@@ -597,7 +643,7 @@ public class GameSession implements FloatingOriginAware {
 
         // Contact damage, ranged attacks, and boss volleys
         for (Enemy enemy : enemies) {
-            if (!enemy.isAlive()) {
+            if (!enemy.isAlive() || enemy.isAwaitingRelocation()) {
                 continue;
             }
 
@@ -684,6 +730,7 @@ public class GameSession implements FloatingOriginAware {
 
     @Override
     public void onOriginShift(long deltaX, long deltaY) {
+        lastPlayerPos.sub((float) deltaX, (float) deltaY);
         for (int i = 0; i < enemies.size(); i++) {
             Enemy enemy = enemies.get(i);
             if (enemy != null && enemy.isAlive()) {
@@ -834,6 +881,111 @@ public class GameSession implements FloatingOriginAware {
 
     public List<Element> getActiveMix() { return Collections.unmodifiableList(activeMix); }
     public List<Element> activeMix() { return Collections.unmodifiableList(activeMix); }
+
+    /**
+     * Enforces distance leashing in INFINITE_WORLD only:
+     * - Far off-screen normal enemies beyond max(1800px, effectiveMaxSpawn + 384px) for >= 1.0s
+     *   despawn silently without reward or XP drops, freeing spawner cap slots.
+     * - Far off-screen Boss instances relocate off-screen ahead with full HP/ID/cooldown preservation,
+     *   or suspend AI/combat (awaitingRelocation) with 1.5s retry until a valid land tile opens.
+     */
+    private void enforceInfiniteWorldEnemyLeash(float dt) {
+        if (worldMode != WorldMode.INFINITE_WORLD || infiniteWorld == null || dt <= 0.0f) {
+            return;
+        }
+        float leashRadius = getEffectiveLeashRadius();
+        float leashRadiusSq = leashRadius * leashRadius;
+        Vector2D pPos = player.getPosition();
+
+        for (int i = enemies.size() - 1; i >= 0; i--) {
+            Enemy enemy = enemies.get(i);
+            if (enemy == null || !enemy.isAlive()) {
+                continue;
+            }
+            boolean outsideCameraWithMargin = !camera.isVisible(
+                    enemy.getPosition(), enemy.getRadius() + FAR_ENEMY_CAMERA_MARGIN_PX);
+            float dx = enemy.getX() - pPos.x;
+            float dy = enemy.getY() - pPos.y;
+            float distSq = dx * dx + dy * dy;
+            boolean beyondLeash = distSq > leashRadiusSq;
+
+            if (enemy.isBoss()) {
+                if (!outsideCameraWithMargin || !beyondLeash) {
+                    enemy.resetFarOffscreenTimer();
+                    enemy.setRelocateRetryTimer(0.0f);
+                    enemy.setAwaitingRelocation(false);
+                    continue;
+                }
+                if (!enemy.isAwaitingRelocation()) {
+                    enemy.incrementFarOffscreenTimer(dt);
+                    if (enemy.getFarOffscreenTimer() >= FAR_ENEMY_GRACE_SECONDS) {
+                        if (!tryRelocateBoss(enemy)) {
+                            enemy.setAwaitingRelocation(true);
+                            enemy.setVelocity(0.0f, 0.0f);
+                            enemy.setRelocateRetryTimer(BOSS_RELOCATE_RETRY_SECONDS);
+                            bossRelocateDeferredCount++;
+                        }
+                    }
+                } else {
+                    enemy.setVelocity(0.0f, 0.0f);
+                    enemy.decrementRelocateRetryTimer(dt);
+                    if (enemy.getRelocateRetryTimer() <= 0.0f) {
+                        if (!tryRelocateBoss(enemy)) {
+                            enemy.setRelocateRetryTimer(BOSS_RELOCATE_RETRY_SECONDS);
+                            bossRelocateDeferredCount++;
+                        }
+                    }
+                }
+            } else {
+                if (outsideCameraWithMargin && beyondLeash) {
+                    enemy.incrementFarOffscreenTimer(dt);
+                    if (enemy.getFarOffscreenTimer() >= FAR_ENEMY_GRACE_SECONDS) {
+                        enemies.remove(i);
+                        normalDespawnedCount++;
+                    }
+                } else {
+                    enemy.resetFarOffscreenTimer();
+                }
+            }
+        }
+    }
+
+    private boolean tryRelocateBoss(Enemy boss) {
+        Vector2D pPos = player.getPosition();
+        Vector2D vel = player.getVelocity();
+        Vector2D preferredDir;
+        if (vel != null && vel.len2() > 1e-4f) {
+            preferredDir = vel.cpy().nor();
+        } else if (lastPlayerMoveDir.len2() > 1e-4f) {
+            preferredDir = lastPlayerMoveDir.cpy().nor();
+        } else {
+            Vector2D delta = Vector2D.sub(pPos, boss.getPosition());
+            preferredDir = (delta.len2() > 1e-4f) ? delta.nor() : new Vector2D(1.0f, 0.0f);
+        }
+        Vector2D target = spawner.generateSpawnPosition(pPos, 350.0f, boss.getRadius(), preferredDir);
+        if (target == null) {
+            return false;
+        }
+        boss.relocateTo(target);
+        bossRelocatedCount++;
+        return true;
+    }
+
+    public float getEffectiveLeashRadius() {
+        return spawner.computeInfiniteLeashRadius(player.getPosition());
+    }
+
+    public int getNormalDespawnedCount() {
+        return normalDespawnedCount;
+    }
+
+    public int getBossRelocatedCount() {
+        return bossRelocatedCount;
+    }
+
+    public int getBossRelocateDeferredCount() {
+        return bossRelocateDeferredCount;
+    }
 
     public float getModeNotificationTimer() { return modeNotificationTimer; }
     public String getModeNotificationText() { return modeNotificationText; }

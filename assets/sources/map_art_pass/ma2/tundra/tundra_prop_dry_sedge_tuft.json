@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "tundra_dry_sedge_tuft",
+  "canvas": [
+    24,
+    22
+  ],
+  "pivot": [
+    12,
+    22
+  ],
+  "palette": {
+    "o": "#14101a",
+    "R": "#c4cfe6",
+    "S": "#e8effa",
+    "b": "#291a24",
+    "v": "#4a5c5c",
+    "t": "#68827d",
+    "T": "#8ca89f",
+    "y": "#7d6842",
+    "Y": "#a68c55",
+    "G": "#ccb070"
+  },
+  "frames": [
+    {
+      "name": "tundra_dry_sedge_tuft",
+      "duration_ms": 100,
+      "rows": [
+        "........................",
+        "........................",
+        "........................",
+        "...............oo.......",
+        "........oo....oRSo......",
+        ".......oRSo...oGYo......",
+        "....oo.oGYo..oGYo..oo...",
+        "...oRSo.oGYooGYo..oRSo..",
+        "...oGYo..oGYGYo..oGYo...",
+        "....oGYo..oGYo..oGYo....",
+        "..oooGYo.oGYyo.oGYyo....",
+        ".oRSoGYyoGYyyo.oYyo.....",
+        ".oGYoYyyoYyybo.oYbo.....",
+        "..oYYyyboyybboooYbo.....",
+        "...oYyyboyybbTTtybo.....",
+        "....oyybbyybtTTTtbo.....",
+        "....obbbbbybtTTttbo.....",
+        ".....obTttbbtttTvbo.....",
+        "....ootTTtvvvttvvvo.....",
+        "...otTTTTtvvvvvvvbo.....",
+        "...ovtttvvvbbbbbboo.....",
+        "....ooooooooooooo......."
+      ]
+    }
+  ]
+}

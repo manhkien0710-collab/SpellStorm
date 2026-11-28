@@ -35,7 +35,7 @@ public class SpawnerP2Test {
     }
 
     @Test
-    @DisplayName("First wave spawns 2-3 enemies within 2.0s inside [380, 520] ring with Phase 2 speeds")
+    @DisplayName("First wave spawns 2-3 enemies within 2.0s off-screen outside camera bounds with Phase 2 speeds")
     void testInitialWaveSpawnAndRing() {
         TileMap tileMap = new TileMap(42L);
         BalanceConfig cfg = BalanceConfig.defaults();
@@ -61,8 +61,10 @@ public class SpawnerP2Test {
 
         for (Enemy e : activeEnemies) {
             float dist = e.getPosition().dist(playerPos);
-            assertTrue(dist >= 380.0f - 1e-2f && dist <= 520.0f + 1e-2f,
-                    "Enemy spawned outside [380, 520] ring: dist=" + dist);
+            assertTrue(dist >= cfg.getMinSpawnDistance() - 1e-2f,
+                    "Enemy spawned closer than configured min distance: dist=" + dist);
+            assertFalse(camera.isVisible(e.getPosition(), e.getRadius() + EnemySpawner.CAMERA_OFFSCREEN_PADDING_PX),
+                    "Enemy spawned visible or inside camera off-screen padding at dist=" + dist);
             assertTrue(tileMap.isTraversable(e.getX(), e.getY(), e.getRadius()));
 
             if (e.getType() == EnemyType.MELEE) {

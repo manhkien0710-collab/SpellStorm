@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "name": "taiga_dead_snag",
+  "canvas": [
+    28,
+    48
+  ],
+  "pivot": [
+    14,
+    48
+  ],
+  "palette": {
+    "o": "#14101a",
+    "v": "#1e3638",
+    "D": "#264743",
+    "K": "#241819",
+    "k": "#382625",
+    "b": "#523832",
+    "w": "#6e4d41",
+    "u": "#8c6756",
+    "U": "#a68572",
+    "c": "#bf9f8c",
+    "t": "#618275",
+    "T": "#85a897"
+  },
+  "frames": [
+    {
+      "name": "taiga_dead_snag",
+      "duration_ms": 100,
+      "rows": [
+        "............................",
+        "............................",
+        "............................",
+        ".............o..............",
+        "............oUo.............",
+        "...........oUco.............",
+        "..........oUuco.............",
+        "..........oUuwbo............",
+        ".........oUUwbko.....oo.....",
+        ".........oUuwcko....oUco....",
+        "........oUUwbbko...oUubo....",
+        "..oo....oUuwckKo..oUubko....",
+        ".oUco...oUUwbkKo.oUubko.....",
+        ".oUubo..oUuwbbkoooUbko......",
+        "..oUubo.oUuwwbkuUubko.......",
+        "...oUubooUuwwbkUUbko........",
+        "....oUubUUuwwbkbkKo.........",
+        ".....oUUUuwbbbkKko..........",
+        "......oUuuwbbbkkKo..........",
+        ".......oUuwbbkkKo...........",
+        ".......oUuwbbkKko...........",
+        ".......oUuwbbkKko...oo......",
+        ".......oUuwbbkkKo..oUco.....",
+        ".......oUuwbbkkKo.oUubo.....",
+        ".......oUuwbbkKko.oUbko.....",
+        "......oUUuwbbkKkooUbko......",
+        "......oUuwwbbkKkUubko.......",
+        "......oUuwwbbbKUubko........",
+        "......oUuwbbbbkkKko.........",
+        "......oUuwbbbbkKko..........",
+        "......oUuwbbbkkKko..........",
+        "......oUuwbbbkkKko..........",
+        "......oUuwbbbkkKko..........",
+        "......oUuwbbbkkKko..........",
+        "......oUuwbbbkkKko..........",
+        ".....oUUuwbbbbkKko..........",
+        ".....oUuwwbbbbkKkbo.........",
+        "....oUUuwwbbbbkKkbbo........",
+        "....oUuwwbbbbbkkKkbo........",
+        "...oUUuwbbttbbbkkKkbo.......",
+        "...oUuwbTtttbbkbkKkbbo......",
+        "..oUuwbbtTTtbbbbkKkkbbo.....",
+        "..oUubbtTTtvbbKkbkKkkbo.....",
+        "..oKbbbtTtvvKkbKbbkKkKbo....",
+        "...oKKbvvvDKkkbKKKkbKKo.....",
+        "....oTttvDDKkkKoovKttTo.....",
+        ".....ootTtvvvKooooovtvo.....",
+        ".......ooooooo.....ooo......"
+      ]
+    }
+  ]
+}

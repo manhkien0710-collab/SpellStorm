@@ -180,7 +180,19 @@ public final class AssetRegistry {
             }
         }
 
+        if (Gdx.files != null) {
+            FileHandle direct = Gdx.files.internal(prefix + relativePath);
+            if (direct.exists()) {
+                return direct;
+            }
+            FileHandle prefixed = Gdx.files.internal(ASSETS_DIR + prefix + relativePath);
+            if (prefixed.exists()) {
+                return prefixed;
+            }
+            return direct;
+        }
+
         // Return default attempt for clear LibGDX error message
-        return Gdx.files != null ? Gdx.files.internal(prefix + relativePath) : new FileHandle(prefix + relativePath);
+        return new FileHandle(prefix + relativePath);
     }
 }

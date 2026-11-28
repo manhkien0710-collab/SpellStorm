@@ -8,10 +8,14 @@ import com.spellstorm.math.Vector2D;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -50,8 +54,11 @@ public class ChunkManagerImpl implements ChunkManager {
     private final BiFunction<Integer, Integer, Chunk> chunkGenerator;
     private final LongMap<CacheEntry> cache;
     private final LongMap<ChunkDelta> deltaStore;
+    private final LongMap<long[]> deltaBorderVersions;
     private final Map<Long, ChunkDelta> quarantinedDeltas;
     private final List<CacheEntry> entryPool;
+
+    private long nextDeltaBorderVersion = 0L;
 
     private CacheEntry head; // Most recently used
     private CacheEntry tail; // Least recently used
@@ -66,6 +73,9 @@ public class ChunkManagerImpl implements ChunkManager {
 
     private long originShiftX = 0L;
     private long originShiftY = 0L;
+
+    private long totalChunksGenerated = 0L;
+    private long totalChunksEvicted = 0L;
 
     // Zero-allocation reusable streaming buffers
     private final List<Chunk> visibleChunks = new ArrayList<>(16);
@@ -94,6 +104,7 @@ public class ChunkManagerImpl implements ChunkManager {
         this.cacheCapacity = Math.max(MIN_CACHE_CAPACITY, Math.min(capacity, MAX_CACHE_CAPACITY));
         this.cache = new LongMap<>(this.cacheCapacity * 2);
         this.deltaStore = new LongMap<>();
+        this.deltaBorderVersions = new LongMap<>();
         this.quarantinedDeltas = new LinkedHashMap<>();
         this.entryPool = new ArrayList<>(this.cacheCapacity + 16);
     }
@@ -108,6 +119,7 @@ public class ChunkManagerImpl implements ChunkManager {
         this.cacheCapacity = Math.max(MIN_CACHE_CAPACITY, Math.min(capacity, MAX_CACHE_CAPACITY));
         this.cache = new LongMap<>(this.cacheCapacity * 2);
         this.deltaStore = new LongMap<>();
+        this.deltaBorderVersions = new LongMap<>();
         this.quarantinedDeltas = new LinkedHashMap<>();
         this.entryPool = new ArrayList<>(this.cacheCapacity + 16);
     }
@@ -125,6 +137,43 @@ public class ChunkManagerImpl implements ChunkManager {
     public Chunk peekLoadedChunk(int cx, int cy) {
         CacheEntry entry = cache.get(ChunkKey.of(cx, cy));
         return entry != null ? entry.chunk : null;
+    }
+
+    @Override
+    public TileType peekStoredTileOverride(int cx, int cy, int lx, int ly) {
+        if (lx < 0 || lx >= Chunk.CHUNK_TILES || ly < 0 || ly >= Chunk.CHUNK_TILES) {
+            return null;
+        }
+        ChunkDelta stored = deltaStore.get(ChunkKey.of(cx, cy));
+        if (stored == null || !stored.hasTileModifications()) {
+            return null;
+        }
+        if (terrainGenerator != null) {
+            if (stored.getSchemaVersion() != ChunkDelta.CURRENT_SCHEMA_VERSION
+                    || !stored.isWorldIdentitySpecified()
+                    || stored.getWorldSeed() != terrainGenerator.getWorldSeed()
+                    || stored.getGenerationVersion() != TerrainGenerator.GENERATION_VERSION
+                    || stored.getTemplateVersion() != AncientRuinsLandmarkPlanner.TEMPLATE_VERSION) {
+                return null;
+            }
+        } else if (stored.getSchemaVersion() < ChunkDelta.LEGACY_SCHEMA_VERSION
+                || stored.getSchemaVersion() > ChunkDelta.CURRENT_SCHEMA_VERSION) {
+            return null;
+        }
+        return stored.getTileModification(lx, ly);
+    }
+
+    @Override
+    public long peekStoredDeltaBorderVersion(int cx, int cy, int edgeDir) {
+        if (edgeDir < Chunk.EDGE_N || edgeDir > Chunk.EDGE_W) {
+            return 0L;
+        }
+        long[] versions = deltaBorderVersions.get(ChunkKey.of(cx, cy));
+        return versions != null ? versions[edgeDir] : 0L;
+    }
+
+    int getDeltaBorderVersionEntryCount() {
+        return deltaBorderVersions.size;
     }
 
     @Override
@@ -147,12 +196,14 @@ public class ChunkManagerImpl implements ChunkManager {
         int cx = ChunkKey.getX(chunkKey);
         int cy = ChunkKey.getY(chunkKey);
         Chunk chunk = chunkGenerator.apply(cx, cy);
+        totalChunksGenerated++;
 
         ChunkDelta delta = deltaStore.get(chunkKey);
         if (delta != null) {
             ChunkDeltaResult applyResult = chunk.applyDeltaWithResult(delta);
             if (!applyResult.isAccepted()) {
                 deltaStore.remove(chunkKey);
+                deltaBorderVersions.remove(chunkKey);
                 quarantinedDeltas.put(chunkKey, ChunkDelta.frozenCopyOf(delta));
             }
         }
@@ -272,6 +323,7 @@ public class ChunkManagerImpl implements ChunkManager {
                 // Eldest inactive chunk evicted
                 unlink(curr);
                 cache.remove(curr.key);
+                totalChunksEvicted++;
                 if (curr.key == lastChunkKey) {
                     lastChunkKey = Long.MIN_VALUE;
                     lastChunk = null;
@@ -479,6 +531,7 @@ public class ChunkManagerImpl implements ChunkManager {
                 restoreToResident(residentEntry, baseline);
             }
             deltaStore.remove(key);
+            deltaBorderVersions.remove(key);
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null,
                     "Empty snapshot cleared stored delta and restored resident baseline");
         }
@@ -508,6 +561,8 @@ public class ChunkManagerImpl implements ChunkManager {
         }
 
         deltaStore.put(key, candidateSnapshot);
+        bumpDeltaBorderVersions(key,
+                computeBorderTileMask(existingStored) | computeBorderTileMask(candidateSnapshot));
         if (residentEntry != null && stagedChunk != null) {
             restoreToResident(residentEntry, stagedChunk);
         }
@@ -618,6 +673,7 @@ public class ChunkManagerImpl implements ChunkManager {
                 }
             }
         }
+        bumpDeltaBorderVersions(key, computeBorderTileMask(normalizedPatch));
 
         ChunkDeltaResult.Status ok = legacyProvenInput
                 ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
@@ -658,6 +714,100 @@ public class ChunkManagerImpl implements ChunkManager {
         return deltaStore.size;
     }
 
+    @Override
+    public List<ChunkDelta> exportDeltaSnapshots() {
+        if (deltaStore.size == 0) {
+            return Collections.emptyList();
+        }
+        List<ChunkDelta> exported = new ArrayList<>(deltaStore.size);
+        for (LongMap.Entry<ChunkDelta> entry : deltaStore.entries()) {
+            if (entry.value != null && !entry.value.isEmpty()) {
+                exported.add(ChunkDelta.frozenCopyOf(entry.value));
+            }
+        }
+        exported.sort(Comparator
+                .comparingInt((ChunkDelta d) -> ChunkKey.getY(d.getChunkKey()))
+                .thenComparingInt(d -> ChunkKey.getX(d.getChunkKey())));
+        return Collections.unmodifiableList(exported);
+    }
+
+    @Override
+    public WorldSaveResult importDeltaSnapshots(WorldSaveSnapshot snapshot) {
+        WorldSaveResult preValidation = WorldSaveCodec.validateSnapshot(snapshot);
+        if (!preValidation.isSuccess()) {
+            return preValidation;
+        }
+
+        if (terrainGenerator != null && snapshot.getWorldSeed() != terrainGenerator.getWorldSeed()) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.SEED_MISMATCH, null,
+                    "World seed mismatch: snapshot=" + snapshot.getWorldSeed()
+                            + " live=" + terrainGenerator.getWorldSeed());
+        }
+
+        List<ChunkDelta> rawRecords = snapshot.getChunks();
+        Map<Long, ChunkDelta> stagedDeltas = new LinkedHashMap<>(rawRecords.size() * 2 + 4);
+        Map<Long, Integer> stagedBorderMasks = new HashMap<>(rawRecords.size() * 2 + 4);
+
+        for (ChunkDelta rec : rawRecords) {
+            long key = rec.getChunkKey();
+            ChunkDelta frozen = ChunkDelta.frozenCopyOf(rec);
+            stagedDeltas.put(key, frozen);
+            int borderMask = computeBorderTileMask(frozen);
+            if (borderMask != 0) {
+                stagedBorderMasks.put(key, borderMask);
+            }
+        }
+
+        // Stage off-live updates for currently resident chunks that carry either an existing or incoming delta
+        List<Map.Entry<CacheEntry, Chunk>> stagedResidentRestores = new ArrayList<>();
+        for (LongMap.Entry<CacheEntry> cacheEntry : cache.entries()) {
+            CacheEntry resident = cacheEntry.value;
+            if (resident == null || resident.chunk == null) {
+                continue;
+            }
+            long key = resident.key;
+            ChunkDelta incoming = stagedDeltas.get(key);
+            boolean hadStored = deltaStore.containsKey(key);
+            if (incoming == null && !hadStored) {
+                continue;
+            }
+            Chunk baseline = buildCleanBaselineChunk(ChunkKey.getX(key), ChunkKey.getY(key), resident.chunk);
+            if (baseline == null) {
+                return WorldSaveResult.failure(WorldSaveResult.Status.IO_ERROR, null,
+                        "Unable to stage clean baseline for resident chunk " + ChunkKey.toString(key));
+            }
+            if (incoming != null) {
+                ChunkDeltaResult applyRes = baseline.applyDeltaWithResult(incoming);
+                if (!applyRes.isAccepted()) {
+                    return WorldSaveResult.failure(WorldSaveResult.Status.INVALID_PAYLOAD, null,
+                            "Failed staging snapshot delta onto resident chunk " + ChunkKey.toString(key)
+                                    + ": " + applyRes.getReason());
+                }
+            }
+            stagedResidentRestores.add(Map.entry(resident, baseline));
+        }
+
+        // Atomic publish phase
+        deltaStore.clear();
+        for (Map.Entry<Long, ChunkDelta> e : stagedDeltas.entrySet()) {
+            deltaStore.put(e.getKey(), e.getValue());
+        }
+
+        deltaBorderVersions.clear();
+        for (Map.Entry<Long, Integer> e : stagedBorderMasks.entrySet()) {
+            bumpDeltaBorderVersions(e.getKey(), e.getValue());
+        }
+
+        quarantinedDeltas.clear();
+
+        for (Map.Entry<CacheEntry, Chunk> restore : stagedResidentRestores) {
+            restoreToResident(restore.getKey(), restore.getValue());
+        }
+
+        return WorldSaveResult.success(snapshot, null,
+                "Imported " + stagedDeltas.size() + " sparse chunk delta(s)");
+    }
+
     public Chunk findLoadedChunkByObstacleId(long stableId) {
         if (stableId == Obstacle.NO_STABLE_ID) {
             return null;
@@ -693,7 +843,57 @@ public class ChunkManagerImpl implements ChunkManager {
     public void resetSession() {
         clear();
         deltaStore.clear();
+        deltaBorderVersions.clear();
         quarantinedDeltas.clear();
+        totalChunksGenerated = 0L;
+        totalChunksEvicted = 0L;
+    }
+
+    public long getTotalChunksGenerated() {
+        return totalChunksGenerated;
+    }
+
+    public long getTotalChunksEvicted() {
+        return totalChunksEvicted;
+    }
+
+    private static int computeBorderTileMask(ChunkDelta delta) {
+        if (delta == null || !delta.hasTileModifications()) {
+            return 0;
+        }
+        int mask = 0;
+        for (Short encoded : delta.getTileModifications().keySet()) {
+            if (encoded == null) {
+                continue;
+            }
+            int idx = encoded & 0xFFFF;
+            if (idx >= Chunk.TILE_COUNT) {
+                continue;
+            }
+            int lx = idx & (Chunk.CHUNK_TILES - 1);
+            int ly = idx >>> 5;
+            if (ly <= 1) mask |= (1 << Chunk.EDGE_N);
+            if (lx >= Chunk.CHUNK_TILES - 2) mask |= (1 << Chunk.EDGE_E);
+            if (ly >= Chunk.CHUNK_TILES - 2) mask |= (1 << Chunk.EDGE_S);
+            if (lx <= 1) mask |= (1 << Chunk.EDGE_W);
+        }
+        return mask;
+    }
+
+    private void bumpDeltaBorderVersions(long chunkKey, int edgeMask) {
+        if (edgeMask == 0) {
+            return;
+        }
+        long[] versions = deltaBorderVersions.get(chunkKey);
+        if (versions == null) {
+            versions = new long[4];
+            deltaBorderVersions.put(chunkKey, versions);
+        }
+        for (int edge = Chunk.EDGE_N; edge <= Chunk.EDGE_W; edge++) {
+            if ((edgeMask & (1 << edge)) != 0) {
+                versions[edge] = ++nextDeltaBorderVersion;
+            }
+        }
     }
 
     private long effectiveWorldSeed() {
@@ -886,6 +1086,25 @@ public class ChunkManagerImpl implements ChunkManager {
                         ChunkDelta.frozenCopyOf(delta),
                         "Invalid tile entry idx=" + idx + " rawId=" + rawId);
             }
+        }
+
+        Set<Long> removedIds = delta.getRemovedObstacleIds();
+        if (removedIds.size() > WorldSaveCodec.MAX_REMOVALS_PER_CHUNK) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                    ChunkDelta.frozenCopyOf(delta),
+                    "Removed obstacle count exceeds limit: " + removedIds.size());
+        }
+        for (Long obsId : removedIds) {
+            if (obsId == null || obsId == Obstacle.NO_STABLE_ID) {
+                return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_MISSING_STABLE_ID,
+                        ChunkDelta.frozenCopyOf(delta),
+                        "Delta tombstone contains missing or NO_STABLE_ID");
+            }
+        }
+        String attachErr = WorldSaveCodec.validateSnapshotAttachments(delta);
+        if (attachErr != null) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                    ChunkDelta.frozenCopyOf(delta), attachErr);
         }
         return null;
     }

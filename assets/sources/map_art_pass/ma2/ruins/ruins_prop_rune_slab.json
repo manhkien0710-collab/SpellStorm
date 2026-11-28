@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "ruins_rune_slab",
+  "canvas": [32, 28],
+  "pivot": [16, 28],
+  "palette": {
+    "o": "#14101a",
+    "i": "#1e222e",
+    "c": "#2e3445",
+    "s": "#444d63",
+    "m": "#616d87",
+    "l": "#8391ad",
+    "L": "#a6b4cf",
+    "v": "#244033",
+    "d": "#365d32",
+    "g": "#55803a",
+    "r": "#285f6e",
+    "R": "#3d8699",
+    "C": "#5fb2c4",
+    "K": "#291e18",
+    "k": "#4a392c"
+  },
+  "frames": [
+    {
+      "name": "ruins_rune_slab",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "..........ooooooo...............",
+        ".........oLLllllmooo............",
+        "........oLLllmmmmssio...........",
+        ".......oLLllmmmssscioo..........",
+        "......oLLlmmsiccccssico.........",
+        "......oLlmmmicCRRcscico.........",
+        "......oLlmmmicRrrRscico.........",
+        "......oLlmmmicrCCrscico.........",
+        "......oLlmmmicRrrRscico.........",
+        "......oLlmmmicCRrcscico.........",
+        "......oLlmmsicccccscico.........",
+        "......oLlmmsssssssscico.........",
+        "......oLlmmsmsmsmsssico.........",
+        ".....ooLlmmsmsmsmsssicoo........",
+        "....ogdlmmsmsmvgvsccciico.......",
+        "....ovdvmmssssvdgvcciiiio.......",
+        "....ooovmsssssmvvscciiiio.......",
+        ".....oiccccccccccciiiiio........",
+        "....oLLlmmmmsssssccccciio.......",
+        "....olmmsssssssvdvcciiiio.......",
+        "....oicccccccccvvvciiiiio.......",
+        "....oKKKKkcccccckKKkiiio........",
+        ".....ooooKKKKKKKKKooooo.........",
+        ".........ooooooooo..............",
+        "................................"
+      ]
+    }
+  ]
+}

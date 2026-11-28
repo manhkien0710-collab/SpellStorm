@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "desert_arid_tuft",
+  "canvas": [24, 20],
+  "pivot": [12, 20],
+  "palette": {
+    "o": "#14101a",
+    "K": "#3d2219",
+    "k": "#573224",
+    "w": "#945b40",
+    "s": "#6b5748",
+    "S": "#8c7561",
+    "r": "#ad947c",
+    "R": "#ccb59b",
+    "d": "#5c4d32",
+    "m": "#786742",
+    "l": "#998557",
+    "L": "#b5a06b"
+  },
+  "frames": [
+    {
+      "name": "desert_arid_tuft",
+      "duration_ms": 100,
+      "rows": [
+        "........................",
+        "........................",
+        "........................",
+        "..........oo............",
+        ".........oLLo..oo.......",
+        "......oo.olmo.oLlo......",
+        ".....oLLo.omdo.omdo.....",
+        ".....olmo.omdo.oddo.oo..",
+        "...oo.omdoolmdolddo.oLo.",
+        "..oLlooomdolmmdmmdoomdo.",
+        "..omdo.omdolmddmddomdo..",
+        "...omdooomdmdkdmddmdo...",
+        "....omdomdddkkdkmdkoo...",
+        "...ooooddkkddkkdkkoRro..",
+        "..oRrooddkkkkkkkkkoRrSo.",
+        ".oRrSooKKKKKKKKKKKoSSso.",
+        ".oSSsooKKKKKKKKKKKossKo.",
+        "..osKoooooooooooooooKoo.",
+        "...oooooooooooooooooo...",
+        "........................"
+      ]
+    }
+  ]
+}

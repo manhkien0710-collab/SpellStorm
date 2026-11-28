@@ -1,0 +1,85 @@
+{
+  "tile_size": 32,
+  "size": [10, 6],
+  "tilesets": [
+    "forest_ground.json",
+    "forest_motif_3x3.json",
+    "forest_transitions.json",
+    "forest_prop_canopy_tree.json",
+    "forest_prop_moss_stump.json",
+    "tundra_ground.json",
+    "tundra_motif_3x3.json",
+    "tundra_transitions.json",
+    "tundra_prop_frost_boulder.json",
+    "tundra_prop_frost_scrub.json",
+    "../ref_actors/wizard_idle_frame0.png",
+    "../ref_actors/melee_fiend.png",
+    "../ref_actors/spell_fire.png",
+    "../ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "abcCVGG123",
+        "defTGVR456",
+        "ghiSGVG789",
+        "GGRGVGGVGR",
+        "GVGGRGGGVG",
+        "GRGGGGVGGG"
+      ],
+      "legend": {
+        "G": "forest_ground_base",
+        "V": "forest_ground_var_leaves",
+        "R": "forest_ground_var_moss_ferns",
+        "T": "tundra_ground_base",
+        "C": "tundra_ground_var_frost",
+        "S": "tundra_ground_var_lichen",
+        "1": "forest_motif_r0c0",
+        "2": "forest_motif_r0c1",
+        "3": "forest_motif_r0c2",
+        "4": "forest_motif_r1c0",
+        "5": "forest_motif_r1c1",
+        "6": "forest_motif_r1c2",
+        "7": "forest_motif_r2c0",
+        "8": "forest_motif_r2c1",
+        "9": "forest_motif_r2c2",
+        "a": "tundra_motif_r0c0",
+        "b": "tundra_motif_r0c1",
+        "c": "tundra_motif_r0c2",
+        "d": "tundra_motif_r1c0",
+        "e": "tundra_motif_r1c1",
+        "f": "tundra_motif_r1c2",
+        "g": "tundra_motif_r2c0",
+        "h": "tundra_motif_r2c1",
+        "i": "tundra_motif_r2c2"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "...E......",
+        "...E......",
+        "SSSQ......",
+        "..........",
+        "..........",
+        ".........."
+      ],
+      "legend": {
+        "E": "forest_over_loam_edge_e",
+        "S": "forest_over_loam_edge_s",
+        "Q": "forest_over_loam_corner_se"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "tundra_frost_monolith", "tile": [1, 1], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [3, 1], "shadow": true, "seat": -2},
+    {"sprite": "forest_canopy_tree", "tile": [8, 2], "shadow": true, "seat": -2},
+    {"sprite": "forest_moss_stump", "tile": [6, 4], "shadow": true, "seat": -2},
+    {"sprite": "wizard_idle_frame0", "tile": [5, 3], "shadow": true, "seat": -3},
+    {"sprite": "melee_fiend", "tile": [7, 3], "shadow": true, "seat": -3, "flip": "x"},
+    {"sprite": "spell_fire", "at": [190, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [132, 108], "z": 10}
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "pass": "MA.1",
+  "revision": "rev3",
+  "previous_revisions": ["rev1", "rev2 (retained intact)"],
+  "task": "SS-042",
+  "scope": "Native-resolution MA.1 rework (Forest & Tundra) guided by forest_tundra_direction.png, pending SS-043",
+  "source_root": "assets/sources/map_art_pass/ma1/rev3",
+  "preview_root": "docs/previews/map_art_pass/ma1/rev3",
+  "assets": [
+    {
+      "id": "forest_ground",
+      "biome": "FOREST",
+      "material": "olive_moss_turf_warm_loam_and_fallen_leaves",
+      "role": "ground_base_variants_and_path",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/forest_ground.json",
+      "generator_helper": "assets/sources/map_art_pass/ma1/rev3/build_ma1_rev3.py",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/forest_ground/atlas.json",
+      "canvas": [32, 32],
+      "pivot": [16, 16],
+      "frames": ["forest_ground_base", "forest_ground_var_leaves", "forest_ground_var_moss_ferns", "forest_loam_fill"]
+    },
+    {
+      "id": "forest_transitions",
+      "biome": "FOREST",
+      "material": "representative_moss_turf_over_loam_edges_and_corners",
+      "role": "representative_transitions_only",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/forest_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/forest_transitions/atlas.json",
+      "canvas": [32, 32],
+      "pivot": [16, 16],
+      "frames": [
+        "forest_over_loam_edge_n", "forest_over_loam_edge_e", "forest_over_loam_edge_s", "forest_over_loam_edge_w",
+        "forest_over_loam_corner_nw", "forest_over_loam_corner_ne", "forest_over_loam_corner_sw", "forest_over_loam_corner_se",
+        "forest_over_loam_inner_nw", "forest_over_loam_inner_ne", "forest_over_loam_inner_sw", "forest_over_loam_inner_se"
+      ]
+    },
+    {
+      "id": "forest_canopy_tree",
+      "biome": "FOREST",
+      "material": "multi_tiered_broadleaf_canopy_furrowed_bark_moss_roots",
+      "role": "prop_large_identifying",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/forest_prop_canopy_tree.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/forest_canopy_tree/atlas.json",
+      "canvas": [48, 64],
+      "pivot": [24, 64],
+      "frames": ["forest_canopy_tree"]
+    },
+    {
+      "id": "forest_moss_stump",
+      "biome": "FOREST",
+      "material": "hollow_broken_stump_moss_drape_shelf_fungi_and_ferns",
+      "role": "prop_small",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/forest_prop_moss_stump.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/forest_moss_stump/atlas.json",
+      "canvas": [32, 32],
+      "pivot": [16, 32],
+      "frames": ["forest_moss_stump"]
+    },
+    {
+      "id": "tundra_ground",
+      "biome": "TUNDRA",
+      "material": "plum_taupe_permafrost_periwinkle_frost_and_lichen",
+      "role": "ground_base_variants_and_path",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/tundra_ground.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/tundra_ground/atlas.json",
+      "canvas": [32, 32],
+      "pivot": [16, 16],
+      "frames": ["tundra_ground_base", "tundra_ground_var_frost", "tundra_ground_var_lichen", "tundra_frost_path_fill"]
+    },
+    {
+      "id": "tundra_transitions",
+      "biome": "TUNDRA",
+      "material": "representative_frost_permafrost_over_packed_earth_edges",
+      "role": "representative_transitions_only",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/tundra_transitions.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/tundra_transitions/atlas.json",
+      "canvas": [32, 32],
+      "pivot": [16, 16],
+      "frames": [
+        "tundra_over_path_edge_n", "tundra_over_path_edge_e", "tundra_over_path_edge_s", "tundra_over_path_edge_w",
+        "tundra_over_path_corner_nw", "tundra_over_path_corner_ne", "tundra_over_path_corner_sw", "tundra_over_path_corner_se",
+        "tundra_over_path_inner_nw", "tundra_over_path_inner_ne", "tundra_over_path_inner_sw", "tundra_over_path_inner_se"
+      ]
+    },
+    {
+      "id": "tundra_frost_monolith",
+      "biome": "TUNDRA",
+      "material": "stratified_slate_cliff_snow_cap_amber_lichen_and_tundra_tufts",
+      "role": "prop_large_identifying",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/tundra_prop_frost_boulder.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/tundra_frost_monolith/atlas.json",
+      "canvas": [48, 44],
+      "pivot": [24, 44],
+      "frames": ["tundra_frost_monolith"]
+    },
+    {
+      "id": "tundra_frost_scrub",
+      "biome": "TUNDRA",
+      "material": "wind_twisted_burgundy_twigs_frost_buds_and_dry_grass",
+      "role": "prop_small",
+      "origin": "original_native_pixel_authoring_rev3",
+      "source": "assets/sources/map_art_pass/ma1/rev3/tundra_prop_frost_scrub.json",
+      "atlas": "docs/previews/map_art_pass/ma1/rev3/atlases/tundra_frost_scrub/atlas.json",
+      "canvas": [36, 32],
+      "pivot": [18, 32],
+      "frames": ["tundra_frost_scrub"]
+    },
+    {
+      "id": "ref_wizard_idle_frame0",
+      "biome": "SHARED",
+      "material": "original_game_wizard",
+      "role": "scale_and_combat_readability_actor",
+      "origin": "reused_from_assets/textures/characters/wizard.png_frame0",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/wizard_idle_frame0.png",
+      "canvas": [32, 32],
+      "pivot": [16, 29]
+    },
+    {
+      "id": "ref_melee_fiend",
+      "biome": "SHARED",
+      "material": "original_game_enemy",
+      "role": "scale_and_combat_readability_enemy",
+      "origin": "reused_from_assets/textures/enemies/melee_fiend.png",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/melee_fiend.png",
+      "canvas": [32, 32],
+      "pivot": [16, 29]
+    },
+    {
+      "id": "ref_spell_fire",
+      "biome": "SHARED",
+      "material": "original_game_firebolt",
+      "role": "combat_readability_projectile",
+      "origin": "reused_from_assets/textures/projectiles/spell_fire.png",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/spell_fire.png",
+      "canvas": [24, 24],
+      "pivot": [12, 12]
+    },
+    {
+      "id": "ref_spell_ice",
+      "biome": "SHARED",
+      "material": "original_game_ice_bolt",
+      "role": "combat_readability_projectile",
+      "origin": "reused_from_assets/textures/projectiles/spell_ice.png",
+      "source": "assets/sources/map_art_pass/ma1/ref_actors/spell_ice.png",
+      "canvas": [24, 24],
+      "pivot": [12, 12]
+    }
+  ]
+}

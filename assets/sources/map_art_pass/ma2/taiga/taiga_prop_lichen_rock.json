@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "taiga_lichen_rock",
+  "canvas": [
+    32,
+    26
+  ],
+  "pivot": [
+    16,
+    26
+  ],
+  "palette": {
+    "o": "#14101a",
+    "i": "#16242b",
+    "v": "#1e3638",
+    "D": "#264743",
+    "K": "#241819",
+    "s": "#4a5261",
+    "S": "#687282",
+    "r": "#8a94a6",
+    "R": "#aeb8c7",
+    "t": "#618275",
+    "T": "#85a897"
+  },
+  "frames": [
+    {
+      "name": "taiga_lichen_rock",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        ".............oooooo.............",
+        "...........ooRRRRRSoo...........",
+        ".........ooRRrrrrRRRSoo.........",
+        "........oRRrTTTtrrrRRSso........",
+        ".......oRrTTTTTTttrrRSSso.......",
+        "......oRRrTTtTTtTtrrrSSSso......",
+        ".....oRrrrrTTTtTtrrrSSSSsio.....",
+        "....oRrrSSrrrsrrrSSssssssio.....",
+        "...oRrSSSSSSssSSssssssiiisio....",
+        "..oRrSSSsssssSSsssssiiiissiio...",
+        "..oRrrSSssTttsssssiiiiisssiio...",
+        "..orSSssTTTTttsssiiiiissssiio...",
+        "..oSSssTTTtttssiiiiiiissssiio...",
+        "..oSsssTtttvvviiiiiiiissssiio...",
+        "...osssvvvDvviiiiiiiiisssiio....",
+        "...oissvDDDviiiiiiiiiisssio.....",
+        "....oiovvvTtiKiiiiiiiissio......",
+        "...oissvDDDvTtiKiiiiiiissio.....",
+        "....oiovvvTTTtKKiiiiiiKioo......",
+        ".....o.ootTTtKKKKiiiiKKo........",
+        ".........ovvvvKKKKKKKKo.........",
+        "..........oooooooooooo.........."
+      ]
+    }
+  ]
+}

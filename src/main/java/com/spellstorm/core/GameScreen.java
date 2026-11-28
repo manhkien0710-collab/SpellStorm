@@ -16,6 +16,8 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.spellstorm.assets.AssetRegistry.TextureId;
+import com.spellstorm.assets.BiomeArtRegistry.BiomePropId;
+import com.spellstorm.assets.BiomeArtRegistry.BiomePropVisual;
 import com.spellstorm.assets.FontManager;
 import com.spellstorm.assets.TextureManager;
 import com.spellstorm.assets.TextureManager.CompleteSheetId;
@@ -151,11 +153,12 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
     public static List<DepthSortedEntry> buildYDepthSortedEntries(
             List<Obstacle> obstacles, List<Enemy> enemies, Player player, GameCamera camera) {
         List<DepthSortedEntry> entries = new ArrayList<>();
+        Rectangle cullScratch = new Rectangle();
         int tie = 0;
         if (obstacles != null) {
             for (Obstacle obs : obstacles) {
                 if (obs == null) continue;
-                if (camera != null && !camera.isVisible(obs.getVisualBounds())) {
+                if (camera != null && !camera.isVisible(obs.computeEffectiveVisualBounds(cullScratch))) {
                     continue;
                 }
                 entries.add(new DepthSortedEntry(RenderableKind.OBSTACLE, getObstacleDepthAnchorY(obs), tie++, obs, null));
@@ -517,6 +520,19 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
 
     private void renderObstacleDecoration(SpriteBatch batch, Obstacle obstacle, float elapsed) {
         if (obstacle == null || batch == null || textureManager == null || Gdx.gl == null) return;
+
+        BiomePropId visualPropId = obstacle.getVisualPropId();
+        if (visualPropId != null && textureManager.hasBiomeAtlases()) {
+            BiomePropVisual visual = textureManager.getBiomePropVisual(visualPropId);
+            if (visual != null) {
+                Vector2D pos = obstacle.getPosition();
+                float drawX = pos.x - visual.getPivotX();
+                float drawY = pos.y - visual.getPivotY() + visual.getGroundingOffsetY();
+                drawRegion(batch, visual.getRegion(), drawX, drawY, visual.getWidth(), visual.getHeight());
+                return;
+            }
+        }
+
         Rectangle bounds = obstacle.getVisualBounds();
         TextureRegion region = null;
         if (obstacle.getType() == DecoType.CAMPFIRE && textureManager.hasExtendedSheet(ExtendedSheetId.CAMPFIRE_ANIM)) {
@@ -1273,6 +1289,13 @@ public class GameScreen implements Screen, InputProcessor, FloatingOriginAware {
     public boolean keyDown(int keycode) {
         if (keycode == Keys.F11) {
             applyFullscreenState(!settingsOverlay.isFullscreen());
+            return true;
+        }
+        if (keycode == Keys.F5 && game != null && game.hasArmedWorldSave()) {
+            com.spellstorm.world.WorldSaveResult saveRes = game.saveWorldSaveCheckpoint();
+            session.showNotification(
+                    saveRes.isSuccess() ? "WORLD SAVED [F5]" : "WORLD SAVE FAILED [F5]",
+                    2.0f);
             return true;
         }
 

@@ -1,0 +1,73 @@
+{
+  "tile_size": 32,
+  "size": [12, 8],
+  "tilesets": [
+    "tundra_ground.json",
+    "tundra_transitions.json",
+    "tundra_prop_frost_boulder.json",
+    "tundra_prop_frost_scrub.json",
+    "../ref_actors/wizard_idle_frame0.png",
+    "../ref_actors/spell_fire.png",
+    "../ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "GBVGBBVGBVGG",
+        "BVGRLLLLRGGV",
+        "GGRLLLLLLGVB",
+        "BVGLLLLLLRGB",
+        "GBLLLLLLLRVG",
+        "VGRLLLLGGVBG",
+        "BGVGGVRBGGVV",
+        "GGBVGGBVGGVG"
+      ],
+      "legend": {
+        "G": "tundra_ground_base",
+        "V": "tundra_ground_var_lichen",
+        "R": "tundra_ground_var_frost_crust",
+        "B": "tundra_ground_base",
+        "L": "tundra_slate_fill"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNNY...",
+        "...ZW...E...",
+        "...W....E...",
+        "..ZW...SX...",
+        "...XSSSS....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "tundra_over_slate_edge_n",
+        "S": "tundra_over_slate_edge_s",
+        "W": "tundra_over_slate_edge_w",
+        "E": "tundra_over_slate_edge_e",
+        "Z": "tundra_over_slate_corner_nw",
+        "Y": "tundra_over_slate_corner_ne",
+        "X": "tundra_over_slate_corner_sw",
+        "Q": "tundra_over_slate_corner_se",
+        "i": "tundra_over_slate_inner_nw",
+        "j": "tundra_over_slate_inner_ne",
+        "k": "tundra_over_slate_inner_sw",
+        "l": "tundra_over_slate_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "tundra_frost_monolith", "tile": [2, 2], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_monolith", "tile": [9, 2], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_monolith", "tile": [1, 6], "shadow": true, "seat": -2},
+    {"sprite": "tundra_frost_scrub", "tile": [4, 5], "shadow": true, "seat": -1},
+    {"sprite": "tundra_frost_scrub", "tile": [9, 5], "shadow": true, "seat": -1},
+    {"sprite": "tundra_frost_scrub", "tile": [7, 1], "shadow": true, "seat": -1},
+    {"sprite": "wizard_idle_frame0", "tile": [5, 3], "shadow": true, "seat": -3},
+    {"sprite": "spell_fire", "at": [206, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [132, 114], "z": 10}
+  ]
+}

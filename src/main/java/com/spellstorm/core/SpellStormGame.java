@@ -21,10 +21,13 @@ import com.spellstorm.entities.ShootingMode;
 import com.spellstorm.entities.TankEnemy;
 import com.spellstorm.math.Vector2D;
 import com.spellstorm.systems.BalanceConfig;
+import com.spellstorm.systems.EnemySpawner;
 import com.spellstorm.systems.PowerUpType;
 import com.spellstorm.world.AncientRuinsLandmarkPlanner;
+import com.spellstorm.world.BiomeTerrainAppearance;
 import com.spellstorm.world.BiomeType;
 import com.spellstorm.world.Chunk;
+import com.spellstorm.world.ChunkImpl;
 import com.spellstorm.world.ChunkDelta;
 import com.spellstorm.world.ChunkDeltaResult;
 import com.spellstorm.world.ChunkKey;
@@ -37,7 +40,12 @@ import com.spellstorm.world.TerrainGenerator;
 import com.spellstorm.world.TileMap;
 import com.spellstorm.world.TileType;
 import com.spellstorm.world.WorldGrid;
+import com.spellstorm.world.WorldSaveResult;
+import com.spellstorm.world.WorldSaveSnapshot;
+import com.spellstorm.world.WorldSaveStore;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
 
@@ -72,6 +80,11 @@ public class SpellStormGame extends Game {
     private Boolean pendingWindowIconified = null;
     private boolean initialized = false;
     private boolean screenshotCaptured = false;
+    private final WorldSaveStore worldSaveStore = new WorldSaveStore();
+    private Path worldSavePath = null;
+    private boolean worldSaveArmed = false;
+    private boolean worldSaveLoadFailed = false;
+    private WorldSaveResult lastWorldSaveResult = null;
 
     public SpellStormGame() {
         this(new EngineConfig());
@@ -92,39 +105,86 @@ public class SpellStormGame extends Game {
 
     @Override
     public void create() {
+        WorldSaveResult savePreflight = null;
+        if (config.hasWorldSavePath() || hasAnyF2Scenario(config)) {
+            savePreflight = preflightWorldSave(config, worldSaveStore);
+            this.lastWorldSaveResult = savePreflight;
+            boolean allowMissingNewWorld = savePreflight.getStatus() == WorldSaveResult.Status.NOT_FOUND
+                    && !config.hasScenario("f2-world-save-read")
+                    && !config.hasScenario("f2-world-save-empty-replace");
+            if (!savePreflight.isSuccess() && !allowMissingNewWorld) {
+                this.worldSaveLoadFailed = true;
+                this.worldSaveArmed = false;
+                System.err.println("[WorldSave ERROR] " + savePreflight.getStatus()
+                        + ": " + savePreflight.getMessage());
+                if (Gdx.app != null) {
+                    Gdx.app.exit();
+                }
+                return;
+            }
+            if (config.hasWorldSavePath()) {
+                this.worldSavePath = Path.of(config.getWorldSavePath()).toAbsolutePath().normalize();
+                this.worldSaveArmed = !config.isWorldSaveReadOnly();
+            }
+        }
+
         if (Gdx.gl != null) {
             this.batch = new SpriteBatch();
             this.shapeRenderer = new ShapeRenderer();
             this.textureManager = new TextureManager();
+            if (config.isLegacyBiomeArt()) {
+                this.textureManager.setBiomeAtlasesEnabled(false);
+            }
             this.textureManager.loadAll();
             this.fontManager = new FontManager();
             this.fontManager.initialize();
-            boolean isFiniteScenario = config.isTileMapMode()
-                    || config.isScenarioM2Prototype()
-                    || config.isScenarioM5Boss()
-                    || config.isScenarioM5Elements()
-                    || config.isTestBridge()
-                    || config.isTestRuins()
-                    || config.isTestCampsite()
-                    || config.isTestBoss();
 
-            if (isFiniteScenario) {
+            if (isFiniteConfig(config)) {
                 this.session = GameSession.createPhase2Session(
                         SpellRegistry.createDefaultRegistry(),
                         config.getSeed(),
                         config.isDebugMode()
                 );
             } else {
-                this.session = GameSession.createInfiniteSession(
-                        SpellRegistry.createDefaultRegistry(),
-                        config.getSeed(),
-                        config.isDebugMode()
-                );
+                WorldSaveResult initRes = initializeInfiniteWorldSession(config, savePreflight);
+                if (!initRes.isSuccess()) {
+                    this.worldSaveLoadFailed = true;
+                    this.worldSaveArmed = false;
+                    this.lastWorldSaveResult = initRes;
+                    System.err.println("[WorldSave ERROR] " + initRes.getStatus() + ": " + initRes.getMessage());
+                    if (Gdx.app != null) {
+                        Gdx.app.exit();
+                    }
+                    return;
+                }
             }
             applyConfiguredScenarios(this.session, this.config);
+            if (worldSaveArmed && (config.hasScenario("f2-world-save-write")
+                    || config.hasScenario("f2-world-save-empty-replace"))) {
+                WorldSaveResult checkpoint = saveWorldSaveCheckpoint();
+                if (!checkpoint.isSuccess()) {
+                    System.err.println("[WorldSave ERROR] " + checkpoint.getStatus() + ": " + checkpoint.getMessage());
+                }
+            }
             GameScreen gameScreen = new GameScreen(this, session, textureManager, fontManager);
             applyScreenScenarios(gameScreen, this.session, this.config);
             setScreen(gameScreen);
+        } else if (savePreflight != null && !isFiniteConfig(config)) {
+            WorldSaveResult initRes = initializeInfiniteWorldSession(config, savePreflight);
+            if (!initRes.isSuccess()) {
+                this.worldSaveLoadFailed = true;
+                this.worldSaveArmed = false;
+                this.lastWorldSaveResult = initRes;
+                if (Gdx.app != null) {
+                    Gdx.app.exit();
+                }
+                return;
+            }
+            applyConfiguredScenarios(this.session, this.config);
+            if (worldSaveArmed && (config.hasScenario("f2-world-save-write")
+                    || config.hasScenario("f2-world-save-empty-replace"))) {
+                saveWorldSaveCheckpoint();
+            }
         }
 
         resetTelemetryState();
@@ -224,6 +284,42 @@ public class SpellStormGame extends Game {
             setupDebugChunkDeltaScenario(targetSession, cfg);
         } else if (cfg.hasScenario("exploration-ruins") || cfg.hasScenario("exploration-ruins-seam")) {
             setupExplorationRuinsScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("ma3-biome-forest")) {
+            setupMa3BiomeScenario(targetSession, cfg, BiomeType.FOREST);
+        } else if (cfg.hasScenario("ma3-biome-plains")) {
+            setupMa3BiomeScenario(targetSession, cfg, BiomeType.PLAINS);
+        } else if (cfg.hasScenario("ma3-biome-taiga")) {
+            setupMa3BiomeScenario(targetSession, cfg, BiomeType.TAIGA);
+        } else if (cfg.hasScenario("ma3-biome-tundra")) {
+            setupMa3BiomeScenario(targetSession, cfg, BiomeType.TUNDRA);
+        } else if (cfg.hasScenario("ma3-biome-desert")) {
+            setupMa3BiomeScenario(targetSession, cfg, BiomeType.DESERT);
+        } else if (cfg.hasScenario("ma3-biome-junction")) {
+            setupMa3BiomeJunctionScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("ma3-combat-plains")) {
+            setupMa3CombatPlainsScenario(targetSession);
+        } else if (cfg.hasScenario("ma3-combat-desert")) {
+            setupMa3CombatDesertScenario(targetSession);
+        } else if (cfg.hasScenario("ma3-culling-ydepth")) {
+            setupMa3CullingYDepthScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("ma3-rt009-seam-unloaded")) {
+            setupMa3Rt009SeamScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("ma3-rt009-corner-unloaded")) {
+            setupMa3Rt009CornerScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("f2-world-save-write")) {
+            setupF2WorldSaveWriteScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("f2-world-save-read")) {
+            setupF2WorldSaveReadScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("f2-world-save-empty-replace")) {
+            setupF2WorldSaveEmptyReplaceScenario(targetSession);
+        } else if (cfg.hasScenario("ss054-offscreen-zoom")) {
+            setupSs054OffscreenZoomScenario(targetSession, cfg);
+        } else if (cfg.hasScenario("ss054-sprint-leash")) {
+            setupSs054SprintLeashScenario(targetSession);
+        }
+
+        if (cfg.hasInitialZoom()) {
+            targetSession.getCamera().setZoom(cfg.getInitialZoom());
         }
 
         if (cfg.isTestLevelUp()) {
@@ -254,7 +350,7 @@ public class SpellStormGame extends Game {
         if (screen == null || targetSession == null || cfg == null) {
             return;
         }
-        if (cfg.isScenarioTitle()) {
+        if (cfg.isScenarioTitle() && targetSession.getGameState() != GameState.START) {
             targetSession.returnToTitle();
         }
         if (cfg.isScenarioPause()) {
@@ -272,6 +368,22 @@ public class SpellStormGame extends Game {
                 || cfg.hasScenario("exploration-ruins-seam")
                 || cfg.hasScenario("debug-chunk-delta")
                 || cfg.hasScenario("debug-chunk-delta-before")
+                || cfg.hasScenario("ma3-biome-forest")
+                || cfg.hasScenario("ma3-biome-plains")
+                || cfg.hasScenario("ma3-biome-taiga")
+                || cfg.hasScenario("ma3-biome-tundra")
+                || cfg.hasScenario("ma3-biome-desert")
+                || cfg.hasScenario("ma3-biome-junction")
+                || cfg.hasScenario("ma3-combat-plains")
+                || cfg.hasScenario("ma3-combat-desert")
+                || cfg.hasScenario("ma3-culling-ydepth")
+                || cfg.hasScenario("ma3-rt009-seam-unloaded")
+                || cfg.hasScenario("ma3-rt009-corner-unloaded")
+                || cfg.hasScenario("f2-world-save-write")
+                || cfg.hasScenario("f2-world-save-read")
+                || cfg.hasScenario("f2-world-save-empty-replace")
+                || cfg.hasScenario("ss054-offscreen-zoom")
+                || cfg.hasScenario("ss054-sprint-leash")
                 || (cfg.getScreenshotPath() != null && (cfg.isScenarioM2Prototype() || cfg.isTestBridge()))) {
             screen.getTutorialOverlay().dismiss();
         }
@@ -767,6 +879,666 @@ public class SpellStormGame extends Game {
         }
     }
 
+    private static void setupMa3BiomeScenario(GameSession targetSession, EngineConfig cfg, BiomeType targetBiome) {
+        if (targetSession.getInfiniteWorld() == null) {
+            return;
+        }
+        ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
+        TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
+                ? cmi.getTerrainGenerator()
+                : new TerrainGenerator(targetSession.getSeed());
+
+        boolean preferNegative = cfg != null && cfg.hasScenario("ma3-neg-seam");
+        int bestGx = 0;
+        int bestGy = 0;
+        int bestScore = Integer.MIN_VALUE;
+
+        // Deterministic spiral sample over macro-grid steps (every 12 tiles) to locate rich representative biome patch
+        for (int ring = 1; ring <= 45; ring++) {
+            for (int dy = -ring; dy <= ring; dy++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    if (Math.abs(dx) != ring && Math.abs(dy) != ring) {
+                        continue;
+                    }
+                    int gx = dx * 12;
+                    int gy = dy * 12;
+                    if (preferNegative && (gx >= -64 || gy >= -64)) {
+                        continue;
+                    }
+                    double distPx = Math.hypot(gx * 32.0, gy * 32.0);
+                    if (distPx < TerrainGenerator.SAFE_ZONE_RADIUS + 320.0) {
+                        continue;
+                    }
+                    if (gen.getBiome(gx, gy) != targetBiome) {
+                        continue;
+                    }
+                    TileType centerT = gen.sampleTileType(gx, gy);
+                    if (centerT == TileType.WATER || centerT.isBridge()) {
+                        continue;
+                    }
+                    int sameBiomeCount = 0;
+                    int dirtCount = 0;
+                    int foreignTileCount = 0;
+                    TileType expectedPrimary = targetBiome.getPrimaryTile();
+                    for (int sy = -5; sy <= 5; sy++) {
+                        for (int sx = -5; sx <= 5; sx++) {
+                            if (gen.getBiome(gx + sx, gy + sy) == targetBiome) {
+                                sameBiomeCount++;
+                            }
+                            TileType st = gen.sampleTileType(gx + sx, gy + sy);
+                            if (st == TileType.DIRT) {
+                                dirtCount++;
+                            } else if (st != expectedPrimary && st != TileType.WATER && !st.isBridge()) {
+                                foreignTileCount++;
+                            }
+                        }
+                    }
+                    if (sameBiomeCount < 90) {
+                        continue;
+                    }
+                    int score = sameBiomeCount - foreignTileCount * 3 + (dirtCount > 0 ? 35 : 0) - ring * 2;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestGx = gx;
+                        bestGy = gy;
+                    }
+                }
+            }
+            if (bestScore >= 120) {
+                break;
+            }
+        }
+
+        WorldGrid wg = targetSession.getWorldGrid();
+        Vector2D desiredPos = new Vector2D((bestGx + 0.5f) * TileMap.TILE_SIZE, (bestGy + 0.5f) * TileMap.TILE_SIZE);
+        Vector2D playerPos = findNearestTraversableSpawn(wg, desiredPos, 16.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(playerPos.x, playerPos.y);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        System.out.printf("[MA3-Scenario] biome=%s seed=%d globalTile=(%d,%d) worldPos=(%.1f,%.1f)%n",
+                targetBiome, targetSession.getSeed(), bestGx, bestGy, playerPos.x, playerPos.y);
+    }
+
+    private static void setupMa3BiomeJunctionScenario(GameSession targetSession, EngineConfig cfg) {
+        if (targetSession.getInfiniteWorld() == null) {
+            return;
+        }
+        ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
+        TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
+                ? cmi.getTerrainGenerator()
+                : new TerrainGenerator(targetSession.getSeed());
+
+        int bestGx = 0;
+        int bestGy = 0;
+        int bestBiomes = 0;
+
+        for (int ring = 1; ring <= 45; ring++) {
+            for (int dy = -ring; dy <= ring; dy++) {
+                for (int dx = -ring; dx <= ring; dx++) {
+                    if (Math.abs(dx) != ring && Math.abs(dy) != ring) {
+                        continue;
+                    }
+                    int gx = dx * 8;
+                    int gy = dy * 8;
+                    if (gen.sampleTileType(gx, gy) == TileType.WATER) {
+                        continue;
+                    }
+                    int biomeMask = 0;
+                    for (int sy = -6; sy <= 6; sy += 2) {
+                        for (int sx = -6; sx <= 6; sx += 2) {
+                            biomeMask |= 1 << gen.getBiome(gx + sx, gy + sy).ordinal();
+                        }
+                    }
+                    int count = Integer.bitCount(biomeMask);
+                    if (count > bestBiomes) {
+                        bestBiomes = count;
+                        bestGx = gx;
+                        bestGy = gy;
+                    }
+                }
+            }
+            if (bestBiomes >= 3) {
+                break;
+            }
+        }
+
+        WorldGrid wg = targetSession.getWorldGrid();
+        Vector2D desiredPos = new Vector2D((bestGx + 0.5f) * TileMap.TILE_SIZE, (bestGy + 0.5f) * TileMap.TILE_SIZE);
+        Vector2D playerPos = findNearestTraversableSpawn(wg, desiredPos, 16.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(playerPos.x, playerPos.y);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        System.out.printf("[MA3-Scenario] junction biomesVisible=%d seed=%d globalTile=(%d,%d) worldPos=(%.1f,%.1f)%n",
+                bestBiomes, targetSession.getSeed(), bestGx, bestGy, playerPos.x, playerPos.y);
+    }
+
+    private static void setupMa3CombatPlainsScenario(GameSession targetSession) {
+        setupMa3BiomeScenario(targetSession, null, BiomeType.PLAINS);
+        WorldGrid worldGrid = targetSession.getWorldGrid();
+        Vector2D playerPos = targetSession.getPlayer().getPosition().cpy();
+        targetSession.setShootingMode(ShootingMode.AUTO);
+
+        BalanceConfig balance = BalanceConfig.defaults();
+        Vector2D fiendPos = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(150.0f, -32.0f), MeleeEnemy.DEFAULT_RADIUS);
+        Vector2D cultistPos = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(210.0f, 48.0f), RangedEnemy.DEFAULT_RADIUS);
+        Vector2D golemPos = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(-185.0f, -65.0f), TankEnemy.DEFAULT_RADIUS);
+
+        MeleeEnemy fiend = new MeleeEnemy(fiendPos);
+        RangedEnemy cultist = new RangedEnemy(cultistPos);
+        TankEnemy golem = new TankEnemy(golemPos);
+        for (Enemy foe : new Enemy[]{fiend, cultist, golem}) {
+            balance.applyToEnemy(foe);
+            targetSession.addEnemy(foe);
+        }
+
+        targetSession.getExperienceSystem().spawnPickup(playerPos.cpy().add(155.0f, 38.0f), 10);
+        targetSession.getExperienceSystem().spawnPickup(playerPos.cpy().add(-160.0f, 45.0f), 10);
+
+        SpellDefinition fireSpell = targetSession.getRegistry().baseSpell(Element.FIRE);
+        if (fireSpell != null) {
+            Vector2D[] dirs = {
+                    Vector2D.sub(fiendPos, playerPos).nor(),
+                    Vector2D.sub(cultistPos, playerPos).nor(),
+                    Vector2D.sub(golemPos, playerPos).nor()
+            };
+            for (int i = 0; i < dirs.length; i++) {
+                Vector2D start = playerPos.cpy().mulAdd(dirs[i], 38.0f + i * 16.0f);
+                targetSession.getCombatSystem().addProjectile(new Projectile(
+                        start, dirs[i], 130.0f, Math.max(10.0f, fireSpell.getProfile().getRadius()),
+                        20.0f, 2.2f, 0, ProjectileFaction.PLAYER,
+                        fireSpell.getPrimaryColor(), fireSpell.getSecondaryColor(), fireSpell));
+            }
+        }
+    }
+
+    private static void setupMa3CombatDesertScenario(GameSession targetSession) {
+        setupMa3BiomeScenario(targetSession, null, BiomeType.DESERT);
+        WorldGrid worldGrid = targetSession.getWorldGrid();
+        Vector2D playerPos = targetSession.getPlayer().getPosition().cpy();
+        targetSession.setShootingMode(ShootingMode.AUTO);
+
+        BalanceConfig balance = BalanceConfig.defaults();
+        Vector2D fiendPos1 = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(115.0f, -18.0f), MeleeEnemy.DEFAULT_RADIUS);
+        Vector2D fiendPos2 = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(-135.0f, 40.0f), MeleeEnemy.DEFAULT_RADIUS);
+        Vector2D cultistPos = findNearestTraversableSpawn(worldGrid, playerPos.cpy().add(175.0f, 75.0f), RangedEnemy.DEFAULT_RADIUS);
+
+        MeleeEnemy fiend1 = new MeleeEnemy(fiendPos1);
+        MeleeEnemy fiend2 = new MeleeEnemy(fiendPos2);
+        RangedEnemy cultist = new RangedEnemy(cultistPos);
+        for (Enemy foe : new Enemy[]{fiend1, fiend2, cultist}) {
+            balance.applyToEnemy(foe);
+            targetSession.addEnemy(foe);
+        }
+
+        SpellDefinition fireSpell = targetSession.getRegistry().baseSpell(Element.FIRE);
+        if (fireSpell != null) {
+            Vector2D dir = Vector2D.sub(fiendPos1, playerPos).nor();
+            targetSession.getCombatSystem().addProjectile(new Projectile(
+                    playerPos.cpy().mulAdd(dir, 46.0f), dir, 130.0f, Math.max(10.0f, fireSpell.getProfile().getRadius()),
+                    20.0f, 2.2f, 0, ProjectileFaction.PLAYER,
+                    fireSpell.getPrimaryColor(), fireSpell.getSecondaryColor(), fireSpell));
+        }
+        Vector2D enemyDir = Vector2D.sub(playerPos, cultistPos).nor();
+        targetSession.getCombatSystem().addProjectile(new Projectile(
+                cultistPos.cpy().mulAdd(enemyDir, 28.0f), enemyDir, 120.0f, 10.0f,
+                12.0f, 2.2f, 0, ProjectileFaction.ENEMY,
+                new com.badlogic.gdx.graphics.Color(0.85f, 0.35f, 1.0f, 1.0f),
+                new com.badlogic.gdx.graphics.Color(1.0f, 0.7f, 1.0f, 1.0f), null));
+    }
+
+    private static void setupMa3CullingYDepthScenario(GameSession targetSession, EngineConfig cfg) {
+        if (targetSession.getInfiniteWorld() == null) {
+            return;
+        }
+        ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
+        Obstacle targetTree = null;
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+
+        outer:
+        for (int ring = 1; ring <= 8; ring++) {
+            for (int cy = -ring; cy <= ring; cy++) {
+                for (int cx = -ring; cx <= ring; cx++) {
+                    Chunk c = cm.getChunk(cx, cy);
+                    if (c == null) continue;
+                    List<Obstacle> worldObs = c.getWorldObstacles(originX, originY);
+                    for (Obstacle obs : worldObs) {
+                        if (obs.getType() == DecoType.TREE_OAK) {
+                            targetTree = obs;
+                            break outer;
+                        }
+                    }
+                }
+            }
+        }
+        if (targetTree == null) {
+            return;
+        }
+
+        float tx = targetTree.getPosition().x;
+        float ty = targetTree.getPosition().y;
+        boolean front = cfg != null && cfg.hasScenario("ma3-canopy-front");
+        Vector2D playerPos = front
+                ? new Vector2D(tx, ty + 18.0f)
+                : new Vector2D(tx, ty - 28.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(tx, ty - 16.0f);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        System.out.printf("[MA3-Scenario] culling-ydepth tree=(%.1f,%.1f) prop=%s player=(%.1f,%.1f) mode=%s%n",
+                tx, ty, targetTree.getVisualPropId(), playerPos.x, playerPos.y, front ? "FRONT" : "BEHIND");
+    }
+
+    private static void setupMa3Rt009SeamScenario(GameSession targetSession, EngineConfig cfg) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null || !(world.getChunkManager() instanceof ChunkManagerImpl cm)) {
+            return;
+        }
+        TerrainGenerator gen = cm.getTerrainGenerator();
+        if (gen == null) {
+            return;
+        }
+
+        int ax = Integer.MIN_VALUE;
+        int ay = 0;
+        outer:
+        for (int my = -120; my <= 120; my++) {
+            int gy = my * 3;
+            if (Math.floorMod(gy, Chunk.CHUNK_TILES) > 29) {
+                continue;
+            }
+            for (int gx : new int[]{-33, 30, 63, -66}) {
+                if (BiomeTerrainAppearance.selectEligibleMotifFrame(gen, null, null, gen.getBiome(gx, gy), gx, gy) >= 0) {
+                    ax = gx;
+                    ay = gy;
+                    break outer;
+                }
+            }
+        }
+        if (ax == Integer.MIN_VALUE) {
+            return;
+        }
+
+        int ex = ax + 2;
+        int ey = ay;
+        int bx = ChunkKey.tileToChunkX(ax);
+        int by = ChunkKey.tileToChunkY(ay);
+        int ecx = ChunkKey.tileToChunkX(ex);
+        int ecy = ChunkKey.tileToChunkY(ey);
+
+        cm.getChunk(bx, by);
+        cm.getChunk(ecx, ecy);
+        world.recordTileEdit(ex, ey, TileType.DIRT);
+        ChunkImpl residentBase = (ChunkImpl) cm.getChunk(bx, by);
+        residentBase.prepareRenderCache(world.getAutotiler(), world);
+        int residentFrame = residentBase.getCachedBiomeGroundFrame(ChunkKey.localTileX(ax), ChunkKey.localTileY(ay));
+
+        cm.clear();
+        ChunkImpl reloadedBaseOnly = (ChunkImpl) cm.getChunk(bx, by);
+        boolean neighborAbsentDuringUnloadedCache = (cm.peekLoadedChunk(ecx, ecy) == null);
+        reloadedBaseOnly.prepareRenderCache(world.getAutotiler(), world);
+        int unloadedFrame = reloadedBaseOnly.getCachedBiomeGroundFrame(ChunkKey.localTileX(ax), ChunkKey.localTileY(ay));
+
+        boolean forceReloadNeighbor = cfg != null && cfg.hasScenario("ma3-rt009-reloaded");
+        int reloadedFrame = unloadedFrame;
+        if (forceReloadNeighbor) {
+            cm.getChunk(ecx, ecy);
+            reloadedBaseOnly.prepareRenderCache(world.getAutotiler(), world);
+            reloadedFrame = reloadedBaseOnly.getCachedBiomeGroundFrame(ChunkKey.localTileX(ax), ChunkKey.localTileY(ay));
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float seamWorldX = (float) (((long) (ax + 1) * (long) TileMap.TILE_SIZE) - originX);
+        float seamWorldY = (float) (((long) ay * (long) TileMap.TILE_SIZE + 16L) - originY);
+        Vector2D playerPos = findNearestTraversableSpawn(world, new Vector2D(seamWorldX - 48.0f, seamWorldY + 64.0f), 16.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(seamWorldX, seamWorldY);
+
+        System.out.printf(
+                "[MA3-RT009-Seam] seed=%d anchor=(%d,%d) edit=(%d,%d) residentFrame=%d neighborAbsentDuringCache=%s unloadedFrame=%d forceReloadNeighbor=%s reloadedFrame=%d%n",
+                targetSession.getSeed(), ax, ay, ex, ey, residentFrame,
+                neighborAbsentDuringUnloadedCache, unloadedFrame, forceReloadNeighbor, reloadedFrame);
+    }
+
+    private static void setupMa3Rt009CornerScenario(GameSession targetSession, EngineConfig cfg) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null || !(world.getChunkManager() instanceof ChunkManagerImpl cm)) {
+            return;
+        }
+        TerrainGenerator gen = cm.getTerrainGenerator();
+        if (gen == null) {
+            return;
+        }
+
+        // Convert (0,0) local(0,0) to DIRT so its NW diagonal corner neighbor (-1,-1).local(31,31)
+        // governs whether FOREST/biome inner_nw transition appears at chunk corner (0,0).
+        cm.getChunk(0, 0);
+        world.recordTileEdit(0, 0, TileType.DIRT);
+        cm.clear();
+
+        ChunkImpl cornerChunk = (ChunkImpl) cm.getChunk(0, 0);
+        cornerChunk.prepareRenderCache(world.getAutotiler(), world);
+        int beforeTrans = cornerChunk.getCachedBiomeTransitionCountAt(0, 0);
+
+        BiomeType nwBiome = gen.getBiome(-1, -1);
+        world.recordTileEdit(-1, -1, nwBiome.getPrimaryTile());
+        boolean neighborAbsentAfterEdit = (cm.peekLoadedChunk(-1, -1) == null);
+        boolean cacheInvalidatedOnUnloadedEdit = !cornerChunk.isRenderCacheReady();
+        cornerChunk.prepareRenderCache(world.getAutotiler(), world);
+        int afterUnloadedEditTrans = cornerChunk.getCachedBiomeTransitionCountAt(0, 0);
+
+        boolean forceReload = cfg != null && cfg.hasScenario("ma3-rt009-reloaded");
+        int afterReloadTrans = afterUnloadedEditTrans;
+        if (forceReload) {
+            cm.getChunk(-1, -1);
+            cornerChunk.prepareRenderCache(world.getAutotiler(), world);
+            afterReloadTrans = cornerChunk.getCachedBiomeTransitionCountAt(0, 0);
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float cornerX = (float) -originX;
+        float cornerY = (float) -originY;
+        Vector2D playerPos = findNearestTraversableSpawn(world, new Vector2D(cornerX + 48.0f, cornerY + 48.0f), 16.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(cornerX, cornerY);
+
+        System.out.printf(
+                "[MA3-RT009-Corner] seed=%d corner=(0,0) edit=(-1,-1)->%s neighborAbsentAfterEdit=%s cacheInvalidated=%s beforeTrans=%d afterUnloadedEditTrans=%d forceReload=%s afterReloadTrans=%d%n",
+                targetSession.getSeed(), nwBiome.getPrimaryTile(), neighborAbsentAfterEdit,
+                cacheInvalidatedOnUnloadedEdit, beforeTrans, afterUnloadedEditTrans, forceReload, afterReloadTrans);
+    }
+
+    private static int[] findF2Rt009SeamAnchor(TerrainGenerator gen) {
+        for (int my = -120; my <= 120; my++) {
+            int gy = my * 3;
+            if (Math.floorMod(gy, Chunk.CHUNK_TILES) > 29) {
+                continue;
+            }
+            for (int gx : new int[]{-33, 30, 63, -66}) {
+                if (BiomeTerrainAppearance.selectEligibleMotifFrame(gen, null, null, gen.getBiome(gx, gy), gx, gy) >= 0) {
+                    return new int[]{gx, gy};
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void setupF2WorldSaveWriteScenario(GameSession targetSession, EngineConfig cfg) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null || !(world.getChunkManager() instanceof ChunkManagerImpl cm)) {
+            return;
+        }
+        TerrainGenerator gen = cm.getTerrainGenerator();
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, true);
+        if (target == null) {
+            return;
+        }
+
+        AncientRuinsLandmarkPlanner.LandmarkProp swPillar = null;
+        for (AncientRuinsLandmarkPlanner.LandmarkProp p : target.getProps()) {
+            if ("pillar_sw".equals(p.getSlotKey())) {
+                swPillar = p;
+                break;
+            }
+        }
+        if (swPillar == null) {
+            return;
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float ax = (float) (target.getAnchorGlobalPxX() - originX);
+        float ay = (float) (target.getAnchorGlobalPxY() - originY);
+        int swCx = swPillar.getOwnerChunkX();
+        int swCy = swPillar.getOwnerChunkY();
+        int tileGx = Math.floorDiv((int) swPillar.getGlobalPxX(), (int) TileMap.TILE_SIZE);
+        int tileGy = Math.floorDiv((int) swPillar.getGlobalPxY(), (int) TileMap.TILE_SIZE);
+
+        Chunk swChunk = cm.getChunk(swCx, swCy);
+        Obstacle swObs = swChunk.getObstacleByStableId(swPillar.getStableId());
+        ChunkDeltaResult remRes = world.recordObstacleRemoval(swObs);
+        ChunkDeltaResult tileRes = world.recordTileEdit(tileGx, tileGy, TileType.STONE);
+
+        int[] rt009Anchor = findF2Rt009SeamAnchor(gen);
+        int rtEx = 0;
+        int rtEy = 0;
+        if (rt009Anchor != null) {
+            rtEx = rt009Anchor[0] + 2;
+            rtEy = rt009Anchor[1];
+            world.recordTileEdit(rtEx, rtEy, TileType.DIRT);
+        }
+
+        Vector2D playerPos = new Vector2D(ax - 12.0f, ay + 96.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(ax - 24.0f, ay + 16.0f);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        System.out.printf(
+                "[WorldSave-F2-Write] seed=%d landmark=0x%016X stableId=0x%016X swChunk=(%d,%d) tile=(%d,%d)->STONE rem=%s tileEdit=%s rt009Edit=(%d,%d)->DIRT deltas=%d%n",
+                targetSession.getSeed(), target.getLandmarkId(), swPillar.getStableId(),
+                swCx, swCy, tileGx, tileGy, remRes.getStatus(), tileRes.getStatus(),
+                rtEx, rtEy, cm.getDeltaCount());
+    }
+
+    private static void setupF2WorldSaveReadScenario(GameSession targetSession, EngineConfig cfg) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null || !(world.getChunkManager() instanceof ChunkManagerImpl cm)) {
+            return;
+        }
+        TerrainGenerator gen = cm.getTerrainGenerator();
+
+        if (cfg != null && cfg.hasScenario("f2-world-save-rt009")) {
+            int[] anchor = findF2Rt009SeamAnchor(gen);
+            if (anchor != null) {
+                int ax = anchor[0];
+                int ay = anchor[1];
+                int bx = ChunkKey.tileToChunkX(ax);
+                int by = ChunkKey.tileToChunkY(ay);
+                int ecx = ChunkKey.tileToChunkX(ax + 2);
+                int ecy = ChunkKey.tileToChunkY(ay);
+                ChunkImpl base = (ChunkImpl) cm.getChunk(bx, by);
+                boolean neighborAbsent = (cm.peekLoadedChunk(ecx, ecy) == null);
+                base.prepareRenderCache(world.getAutotiler(), world);
+                int unloadedFrame = base.getCachedBiomeGroundFrame(ChunkKey.localTileX(ax), ChunkKey.localTileY(ay));
+
+                long originX = cm.getOriginShiftX();
+                long originY = cm.getOriginShiftY();
+                float seamWorldX = (float) (((long) (ax + 1) * (long) TileMap.TILE_SIZE) - originX);
+                float seamWorldY = (float) (((long) ay * (long) TileMap.TILE_SIZE + 16L) - originY);
+                Vector2D playerPos = findNearestTraversableSpawn(world, new Vector2D(seamWorldX - 48.0f, seamWorldY + 64.0f), 16.0f);
+                targetSession.getPlayer().setPosition(playerPos);
+                targetSession.getCamera().setCenter(seamWorldX, seamWorldY);
+                cm.updateStreaming(playerPos, targetSession.getCamera());
+
+                System.out.printf(
+                        "[WorldSave-F2-Read-RT009] seed=%d anchor=(%d,%d) edit=(%d,%d) neighborAbsentBeforeStream=%s unloadedFrame=%d deltas=%d%n",
+                        targetSession.getSeed(), ax, ay, ax + 2, ay, neighborAbsent, unloadedFrame, cm.getDeltaCount());
+                return;
+            }
+        }
+
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, true);
+        if (target == null) {
+            return;
+        }
+        AncientRuinsLandmarkPlanner.LandmarkProp swPillar = null;
+        AncientRuinsLandmarkPlanner.LandmarkProp nwPillar = null;
+        for (AncientRuinsLandmarkPlanner.LandmarkProp p : target.getProps()) {
+            if ("pillar_sw".equals(p.getSlotKey())) {
+                swPillar = p;
+            } else if ("pillar_nw".equals(p.getSlotKey())) {
+                nwPillar = p;
+            }
+        }
+        if (swPillar == null) {
+            return;
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float ax = (float) (target.getAnchorGlobalPxX() - originX);
+        float ay = (float) (target.getAnchorGlobalPxY() - originY);
+        float swWorldX = (float) (swPillar.getGlobalPxX() - originX);
+        float swWorldY = (float) (swPillar.getGlobalPxY() - originY);
+        int swCx = swPillar.getOwnerChunkX();
+        int swCy = swPillar.getOwnerChunkY();
+        int tileGx = Math.floorDiv((int) swPillar.getGlobalPxX(), (int) TileMap.TILE_SIZE);
+        int tileGy = Math.floorDiv((int) swPillar.getGlobalPxY(), (int) TileMap.TILE_SIZE);
+
+        boolean walkInGap = cfg != null && cfg.hasScenario("f2-world-save-walk");
+        Vector2D playerPos = walkInGap
+                ? new Vector2D(swWorldX, swWorldY - 10.0f)
+                : new Vector2D(ax - 12.0f, ay + 96.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(ax - 24.0f, ay + 16.0f);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        Chunk loadedChunk = cm.getChunk(swCx, swCy);
+        boolean targetAbsent = (loadedChunk.getObstacleByStableId(swPillar.getStableId()) == null);
+        boolean nwIntact = (nwPillar == null || loadedChunk.getObstacleByStableId(nwPillar.getStableId()) != null);
+        TileType tileType = world.getTile(tileGx, tileGy);
+        boolean gapTraversable = world.isTraversable(swWorldX, swWorldY - 10.0f, 12.0f);
+
+        System.out.printf(
+                "[WorldSave-F2-Read] seed=%d landmark=0x%016X stableId=0x%016X deltas=%d targetAbsent=%s nwIntact=%s tile=(%d,%d)=%s gapTraversable=%s walkInGap=%s%n",
+                targetSession.getSeed(), target.getLandmarkId(), swPillar.getStableId(),
+                cm.getDeltaCount(), targetAbsent, nwIntact, tileGx, tileGy, tileType, gapTraversable, walkInGap);
+    }
+
+    private static void setupF2WorldSaveEmptyReplaceScenario(GameSession targetSession) {
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        if (world == null || !(world.getChunkManager() instanceof ChunkManagerImpl cm)) {
+            return;
+        }
+        TerrainGenerator gen = cm.getTerrainGenerator();
+        AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, true);
+        if (target == null) {
+            return;
+        }
+        AncientRuinsLandmarkPlanner.LandmarkProp swPillar = null;
+        for (AncientRuinsLandmarkPlanner.LandmarkProp p : target.getProps()) {
+            if ("pillar_sw".equals(p.getSlotKey())) {
+                swPillar = p;
+                break;
+            }
+        }
+        if (swPillar == null) {
+            return;
+        }
+        int swCx = swPillar.getOwnerChunkX();
+        int swCy = swPillar.getOwnerChunkY();
+        cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed()));
+
+        int[] anchor = findF2Rt009SeamAnchor(gen);
+        if (anchor != null) {
+            int ecx = ChunkKey.tileToChunkX(anchor[0] + 2);
+            int ecy = ChunkKey.tileToChunkY(anchor[1]);
+            cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(ecx, ecy), targetSession.getSeed()));
+        }
+
+        long originX = cm.getOriginShiftX();
+        long originY = cm.getOriginShiftY();
+        float ax = (float) (target.getAnchorGlobalPxX() - originX);
+        float ay = (float) (target.getAnchorGlobalPxY() - originY);
+        Vector2D playerPos = new Vector2D(ax - 12.0f, ay + 96.0f);
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(ax - 24.0f, ay + 16.0f);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        Chunk reloadedChunk = cm.getChunk(swCx, swCy);
+        boolean targetRestored = (reloadedChunk.getObstacleByStableId(swPillar.getStableId()) != null);
+        System.out.printf(
+                "[WorldSave-F2-EmptyReplace] seed=%d swChunk=(%d,%d) targetRestored=%s deltas=%d%n",
+                targetSession.getSeed(), swCx, swCy, targetRestored, cm.getDeltaCount());
+    }
+
+    private static void setupSs054OffscreenZoomScenario(GameSession targetSession, EngineConfig cfg) {
+        if (targetSession.getGameState() != GameState.PLAYING) {
+            targetSession.startMatch();
+        }
+        GameCamera cam = targetSession.getCamera();
+        if (cfg != null && cfg.hasInitialZoom()) {
+            cam.setZoom(cfg.getInitialZoom());
+        }
+        Vector2D playerPos = targetSession.getPlayer().getPosition().cpy();
+        cam.setCenter(playerPos);
+        if (targetSession.getInfiniteWorld() != null) {
+            targetSession.getInfiniteWorld().getChunkManager().updateStreaming(playerPos, cam);
+        }
+        EnemySpawner spawner = targetSession.getSpawner();
+        WorldGrid grid = targetSession.getWorldGrid();
+        int spawned = 0;
+        int visibleViolations = 0;
+        int nonTraversable = 0;
+        for (int i = 0; i < 12; i++) {
+            Enemy e = spawner.spawnEnemy(playerPos);
+            if (e != null) {
+                spawned++;
+                targetSession.addEnemy(e);
+                if (cam.isVisible(e.getPosition(), e.getRadius() + EnemySpawner.CAMERA_OFFSCREEN_PADDING_PX)) {
+                    visibleViolations++;
+                }
+                if (!grid.isTraversable(e.getX(), e.getY(), e.getRadius())) {
+                    nonTraversable++;
+                }
+            }
+        }
+        Enemy boss = spawner.spawnBoss(playerPos);
+        if (boss != null) {
+            spawned++;
+            targetSession.addEnemy(boss);
+            if (cam.isVisible(boss.getPosition(), boss.getRadius() + EnemySpawner.CAMERA_OFFSCREEN_PADDING_PX)) {
+                visibleViolations++;
+            }
+            if (!grid.isTraversable(boss.getX(), boss.getY(), boss.getRadius())) {
+                nonTraversable++;
+            }
+        }
+        System.out.printf(java.util.Locale.ROOT,
+                "[SS054-OffscreenZoom] mode=%s zoom=%.2f spawned=%d visibleViolations=%d nonTraversable=%d%n",
+                targetSession.getWorldMode(), cam.getZoom(), spawned, visibleViolations, nonTraversable);
+    }
+
+    private static void setupSs054SprintLeashScenario(GameSession targetSession) {
+        if (targetSession.getGameState() != GameState.PLAYING) {
+            targetSession.startMatch();
+        }
+        Enemy boss = targetSession.getSpawner().spawnBoss(targetSession.getPlayer().getPosition());
+        if (boss != null) {
+            boss.takeDamage(boss.getMaxHealth() * 0.35f, true);
+            targetSession.addEnemy(boss);
+        }
+        float dt = 1.0f / 60.0f;
+        for (int i = 0; i < 25 * 60; i++) {
+            targetSession.getPlayer().handleMovementInputGrid(
+                    false, false, false, true, dt, targetSession.getWorldGrid());
+            targetSession.update(dt, new Vector2D(
+                    targetSession.getPlayer().getX() + 200.0f, targetSession.getPlayer().getY()));
+            targetSession.getPlayer().heal(500.0f);
+        }
+        Vector2D pPos = targetSession.getPlayer().getPosition();
+        float maxDist = 0.0f;
+        for (Enemy e : targetSession.getEnemies()) {
+            maxDist = Math.max(maxDist, e.getPosition().dist(pPos));
+        }
+        int loadedChunks = targetSession.getInfiniteWorld() != null
+                ? targetSession.getInfiniteWorld().getChunkManager().getLoadedChunkCount()
+                : 0;
+        System.out.printf(java.util.Locale.ROOT,
+                "[SS054-SprintLeash] active=%d despawned=%d bossRelocated=%d maxDist=%.1f kills=%d xpGems=%d loadedChunks=%d%n",
+                targetSession.getEnemies().size(),
+                targetSession.getNormalDespawnedCount(),
+                targetSession.getBossRelocatedCount(),
+                maxDist,
+                targetSession.getEnemiesDefeated(),
+                targetSession.getExperienceSystem().getPickupCount(),
+                loadedChunks);
+    }
+
     private static boolean spansRuinsPillarAcrossSeam(AncientRuinsLandmarkPlanner.LandmarkInstance landmark) {
         if (landmark == null) {
             return false;
@@ -997,6 +1769,15 @@ public class SpellStormGame extends Game {
 
     @Override
     public void dispose() {
+        if (worldSaveArmed && !worldSaveLoadFailed && worldSavePath != null
+                && session != null && session.getInfiniteWorld() != null) {
+            WorldSaveResult exitSave = saveWorldSaveCheckpoint();
+            if (!exitSave.isSuccess()) {
+                System.err.println("[WorldSave ERROR] Exit save failed: " + exitSave.getStatus()
+                        + ": " + exitSave.getMessage());
+            }
+        }
+
         if (telemetryWindowStartNanos >= 0L) {
             long disposeNanos = nanoTimeSource.getAsLong();
             this.lastTelemetrySnapshot = buildTelemetrySnapshot(disposeNanos);
@@ -1199,4 +1980,122 @@ public class SpellStormGame extends Game {
     public long getRenderedFrames() { return renderedFrames; }
     public boolean isPaused() { return paused; }
     public boolean isInitialized() { return initialized; }
+    public boolean hasArmedWorldSave() { return worldSaveArmed && !worldSaveLoadFailed && worldSavePath != null; }
+    public boolean isWorldSaveLoadFailed() { return worldSaveLoadFailed; }
+    public Path getWorldSavePath() { return worldSavePath; }
+    public WorldSaveResult getLastWorldSaveResult() { return lastWorldSaveResult; }
+
+    public static boolean isFiniteConfig(EngineConfig cfg) {
+        return cfg != null && (cfg.isTileMapMode()
+                || cfg.isScenarioM2Prototype()
+                || cfg.isScenarioM5Boss()
+                || cfg.isScenarioM5Elements()
+                || cfg.isTestBridge()
+                || cfg.isTestRuins()
+                || cfg.isTestCampsite()
+                || cfg.isTestBoss());
+    }
+
+    private static boolean hasAnyF2Scenario(EngineConfig cfg) {
+        return cfg != null && (cfg.hasScenario("f2-world-save-write")
+                || cfg.hasScenario("f2-world-save-read")
+                || cfg.hasScenario("f2-world-save-empty-replace"));
+    }
+
+    public static WorldSaveResult preflightWorldSave(EngineConfig cfg) {
+        return preflightWorldSave(cfg, new WorldSaveStore());
+    }
+
+    static WorldSaveResult preflightWorldSave(EngineConfig cfg, WorldSaveStore store) {
+        if (cfg == null || (!cfg.hasWorldSavePath() && !hasAnyF2Scenario(cfg))) {
+            return WorldSaveResult.success(null, null, "World save disabled");
+        }
+        if (!cfg.hasWorldSavePath()) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.INVALID_PATH, null,
+                    "F.2 persistence scenario requires --world-save <path>");
+        }
+        Path path;
+        try {
+            path = Path.of(cfg.getWorldSavePath()).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.INVALID_PATH, null,
+                    "Invalid --world-save path: " + e.getMessage());
+        }
+        if (isFiniteConfig(cfg)) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.UNSUPPORTED_WORLD_MODE, path,
+                    "World persistence supports INFINITE_WORLD only (TILE_MAP unsupported)");
+        }
+        WorldSaveResult loaded = store.load(path);
+        if (loaded.getStatus() == WorldSaveResult.Status.NOT_FOUND) {
+            if (cfg.hasScenario("f2-world-save-read") || cfg.hasScenario("f2-world-save-empty-replace")) {
+                return WorldSaveResult.failure(WorldSaveResult.Status.NOT_FOUND, path,
+                        "Expected existing save file for read/empty-replace scenario: " + path);
+            }
+            return loaded;
+        }
+        if (!loaded.isSuccess()) {
+            return loaded;
+        }
+        WorldSaveSnapshot snap = loaded.getSnapshot();
+        if (cfg.hasExplicitSeed() && cfg.getSeed() != null && snap.getWorldSeed() != cfg.getSeed()) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.SEED_MISMATCH, path,
+                    "CLI --seed " + cfg.getSeed() + " mismatches save worldSeed " + snap.getWorldSeed());
+        }
+        return loaded;
+    }
+
+    private WorldSaveResult initializeInfiniteWorldSession(EngineConfig cfg, WorldSaveResult preflight) {
+        if (preflight != null && preflight.isSuccess() && preflight.getSnapshot() != null) {
+            WorldSaveSnapshot snap = preflight.getSnapshot();
+            this.session = GameSession.createInfiniteSession(
+                    SpellRegistry.createDefaultRegistry(),
+                    snap.getWorldSeed(),
+                    cfg.isDebugMode());
+            WorldSaveResult imp = this.session.getInfiniteWorld().importWorldSaveSnapshot(snap);
+            if (!imp.isSuccess()) {
+                this.session = null;
+                return imp.withFilePath(preflight.getFilePath());
+            }
+            this.session.setPreserveWorldDeltasOnRestart(true);
+            this.session.getInfiniteWorld().getChunkManager().updateStreaming(
+                    this.session.getPlayer().getPosition(), this.session.getCamera());
+            System.out.printf("[WorldSave] Loaded %d sparse chunk delta(s) seed=%d from %s%n",
+                    snap.getChunks().size(), snap.getWorldSeed(), preflight.getFilePath());
+            return imp.withFilePath(preflight.getFilePath());
+        }
+
+        this.session = GameSession.createInfiniteSession(
+                SpellRegistry.createDefaultRegistry(),
+                cfg.getSeed(),
+                cfg.isDebugMode());
+        if (worldSavePath != null) {
+            this.session.setPreserveWorldDeltasOnRestart(true);
+        }
+        return WorldSaveResult.success(null, worldSavePath, "Initialized fresh InfiniteWorld");
+    }
+
+    public WorldSaveResult saveWorldSaveCheckpoint() {
+        if (worldSaveLoadFailed) {
+            return WorldSaveResult.failure(
+                    lastWorldSaveResult != null ? lastWorldSaveResult.getStatus() : WorldSaveResult.Status.CORRUPT_FILE,
+                    worldSavePath,
+                    "Refusing to save over failed load state");
+        }
+        if (worldSavePath == null || !worldSaveArmed || config.isWorldSaveReadOnly()) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.INVALID_PATH, worldSavePath,
+                    "World save is disabled or read-only");
+        }
+        if (session == null || session.getInfiniteWorld() == null) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.UNSUPPORTED_WORLD_MODE, worldSavePath,
+                    "Active session is not an InfiniteWorld");
+        }
+        WorldSaveSnapshot snap = session.getInfiniteWorld().exportWorldSaveSnapshot();
+        WorldSaveResult res = worldSaveStore.save(worldSavePath, snap);
+        this.lastWorldSaveResult = res;
+        if (res.isSuccess()) {
+            System.out.printf("[WorldSave] Saved %d sparse chunk delta(s) seed=%d to %s%n",
+                    snap.getChunks().size(), snap.getWorldSeed(), res.getFilePath());
+        }
+        return res;
+    }
 }

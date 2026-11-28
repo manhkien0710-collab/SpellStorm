@@ -63,7 +63,7 @@ public class EnemySeparationSystem {
 
         List<Enemy> living = new ArrayList<>(enemies.size());
         for (Enemy enemy : enemies) {
-            if (enemy != null && enemy.isAlive()) {
+            if (enemy != null && enemy.isAlive() && !enemy.isAwaitingRelocation()) {
                 living.add(enemy);
             }
         }

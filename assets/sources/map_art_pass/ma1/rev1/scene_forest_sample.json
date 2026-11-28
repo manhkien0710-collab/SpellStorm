@@ -1,0 +1,73 @@
+{
+  "tile_size": 32,
+  "size": [12, 8],
+  "tilesets": [
+    "forest_ground.json",
+    "forest_transitions.json",
+    "forest_prop_canopy_tree.json",
+    "forest_prop_moss_stump.json",
+    "../ref_actors/wizard_idle_frame0.png",
+    "../ref_actors/spell_fire.png",
+    "../ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "GBVGBBVGBVGG",
+        "BVGRLLLLRGGV",
+        "GGRLLLLLLGVB",
+        "BVGLLLLLLRGB",
+        "GBLLLLLLLRVG",
+        "VGRLLLLGGVBG",
+        "BGVGGVRBGGVV",
+        "GGBVGGBVGGVG"
+      ],
+      "legend": {
+        "G": "forest_ground_base",
+        "V": "forest_ground_var_leaves",
+        "R": "forest_ground_var_moss_roots",
+        "B": "forest_ground_base",
+        "L": "forest_loam_fill"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNNY...",
+        "...ZW...E...",
+        "...W....E...",
+        "..ZW...SX...",
+        "...XSSSS....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "forest_over_loam_edge_n",
+        "S": "forest_over_loam_edge_s",
+        "W": "forest_over_loam_edge_w",
+        "E": "forest_over_loam_edge_e",
+        "Z": "forest_over_loam_corner_nw",
+        "Y": "forest_over_loam_corner_ne",
+        "X": "forest_over_loam_corner_sw",
+        "Q": "forest_over_loam_corner_se",
+        "i": "forest_over_loam_inner_nw",
+        "j": "forest_over_loam_inner_ne",
+        "k": "forest_over_loam_inner_sw",
+        "l": "forest_over_loam_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "forest_canopy_tree", "tile": [2, 2], "shadow": true, "seat": -2},
+    {"sprite": "forest_canopy_tree", "tile": [9, 2], "shadow": true, "seat": -2},
+    {"sprite": "forest_canopy_tree", "tile": [1, 6], "shadow": true, "seat": -2},
+    {"sprite": "forest_moss_stump", "tile": [4, 5], "shadow": true, "seat": -1},
+    {"sprite": "forest_moss_stump", "tile": [9, 5], "shadow": true, "seat": -1},
+    {"sprite": "forest_moss_stump", "tile": [7, 1], "shadow": true, "seat": -1},
+    {"sprite": "wizard_idle_frame0", "tile": [5, 3], "shadow": true, "seat": -3},
+    {"sprite": "spell_fire", "at": [206, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [132, 114], "z": 10}
+  ]
+}

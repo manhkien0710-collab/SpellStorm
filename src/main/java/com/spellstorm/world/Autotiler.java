@@ -39,16 +39,31 @@ public class Autotiler {
     }
 
     /**
-     * Resolves tile at global coordinates (gx, gy) using procedural fallback
-     * if the chunk is unloaded or world is null.
+     * Resolves tile at global coordinates (gx, gy) without forcing unloaded chunk generation
+     * on {@link InfiniteWorld}, reading loaded chunks first, then validated stored F.1 deltas,
+     * then procedural baseline {@link TerrainGenerator#sampleTileType}.
      */
     public TileType getTile(int gx, int gy, WorldGrid world) {
         if (world != null) {
-            try {
-                TileType t = world.getTile(gx, gy);
-                if (t != null) return t;
-            } catch (Exception ignored) {
-                // Fall back procedurally
+            int cx = ChunkKey.tileToChunkX(gx);
+            int cy = ChunkKey.tileToChunkY(gy);
+            int lx = ChunkKey.localTileX(gx);
+            int ly = ChunkKey.localTileY(gy);
+            Chunk peeked = world.peekLoadedChunk(cx, cy);
+            if (peeked != null) {
+                return peeked.getLocalTile(lx, ly);
+            }
+            TileType storedOverride = world.peekStoredTileOverride(cx, cy, lx, ly);
+            if (storedOverride != null) {
+                return storedOverride;
+            }
+            if (!(world instanceof InfiniteWorld)) {
+                try {
+                    TileType t = world.getTile(gx, gy);
+                    if (t != null) return t;
+                } catch (Exception ignored) {
+                    // Fall back procedurally
+                }
             }
         }
         return terrainGenerator.sampleTileType(gx, gy);

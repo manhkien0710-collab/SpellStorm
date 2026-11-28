@@ -115,3 +115,42 @@ Rather than vendoring third-party tool repositories inside Git, the build script
    npx -y pixelbolt@0.16.0 --help
    ```
 2. **Pixel Art Studio (`pixel_art.py`)** — Optional sprite/palette inspector invoked by `assets/sources/ui/build_ui_m3.py` if present at `.agents/skills/pixel-art-studio/scripts/pixel_art.py` or pointed to by `PIXEL_ART_PY=/path/to/pixel_art.py` (automatically skipped when not installed).
+
+## 8. Approved Map Asset Pass Roadmap
+
+**Current gate (2026-11-27): MAP_ART is complete.** MA.1/MA.2 visual approval,
+MA.3 technical review and user runtime acceptance SS-046 have all passed on
+candidate `0327f5331abb`. See `docs/handoffs/USER_MAP_ART_SS046_ACCEPTANCE.md`
+for exact scope/provenance. F.2 local world persistence is now authorized via
+`docs/handoffs/ANTIGRAVITY_PHASE_F2_START.md`; it has not been implemented by
+recording this gate. Preserve artwork, actual obstacle physics/IDs and frozen
+sources; art footprint proposals must not override physics. Historical notes
+below do not reopen the completed art reviews or runtime checklist.
+
+The user approved a dedicated new map-asset production pass on 2026-11-25.
+It follows accepted F.1 and precedes F.2 local save/load. See
+`docs/handoffs/ANTIGRAVITY_MAP_ASSET_PASS.md` for the scoped production brief.
+First deliver Forest/Tundra representative tiles and props with editable sources,
+native/integer-scale and 3×3 seam previews, then wait for the user's visual review.
+Expand to all five biome families and integrate only after that direction is accepted.
+Texture changes must preserve world layout, stable prop identity and collision contracts.
+This roadmap approval is not acceptance of any new art; no new assets have been
+generated or integrated by adding this section.
+
+### MA.1 revision after visual review (2026-11-25)
+
+The user found rev2 too simplistic and approved reworking the samples through
+concept reference → native asset refinement → technical inspection. This does
+not approve rev2 or a production asset set. Follow
+`docs/handoffs/ANTIGRAVITY_MAP_ART_REWORK.md`; MA.2/MA.3 remain gated by SS-043.
+The generated comparison board is a visual reference, not a native tileset or
+runtime screenshot. Use original game actors in the next comparison scenes.
+
+For these new sample assets, editable layered `.aseprite` sources with explicit
+export commands are also valid alongside grids/scripts. A 32×32 terrain tile
+does not require all new prop canvases to fit existing 32×48 dimensions: propose
+sizes/pivots in the revision brief and verify pixel density with original actors.
+Canonical runtime file dimensions and collision contracts remain unchanged.
+Palette extensions may be proposed and declared for sample QA; do not silently
+change the shared runtime palette. Technical inspection never substitutes for
+visual review of shape, material, repetition and combat readability.

@@ -503,11 +503,65 @@ public class InfiniteWorldBiomeRenderTest {
         }
     }
 
-    @ParameterizedTest(name = "Dynamic zoom {0}: visible chunks render tinted & transitions, preloaded untouched, Color.WHITE restored")
+    @ParameterizedTest(name = "Dynamic zoom {0}: visible chunks render MA.3 biome atlases (untinted) and legacy D.1 fallback")
     @ValueSource(floats = {0.75f, 1.35f, 2.25f})
     public void testInfiniteWorldDynamicZoomCoverageAndRenderPipeline(float zoom) {
+        // 1. Verify active MA.3 biome atlas path (Color.WHITE on baked biome art, zero dark tinting)
+        TextureManager ma3Tm = new TextureManager();
+        ma3Tm.loadAll();
+        assertTrue(ma3Tm.hasBiomeAtlases());
+
+        ChunkManagerImpl ma3Cm = new ChunkManagerImpl(PRIMARY_SEED, 64);
+        InfiniteWorld ma3World = new InfiniteWorld(ma3Cm, new FloatingOriginManager());
+        GameCamera ma3Cam = new GameCamera(1280.0f, 720.0f);
+        ma3Cam.setClampingEnabled(false);
+        ma3Cam.setZoom(zoom);
+        Vector2D focus = new Vector2D(-16.0f, 0.0f);
+        ma3Cam.snapTo(focus);
+        ma3Cm.updateStreaming(focus, ma3Cam);
+
+        RecordingSpriteBatch ma3Batch = RecordingSpriteBatch.create();
+        try {
+            ma3Batch.setColor(Color.RED);
+            ma3World.drawTerrain(ma3Batch, ma3Tm, ma3Cam, 0.32f);
+            assertEquals(Color.WHITE, ma3Batch.getColor(), "drawTerrain must restore Color.WHITE");
+
+            List<Chunk> ma3Visible = ma3Cm.getVisibleChunks(ma3Cam);
+            List<Chunk> ma3Preloaded = ma3Cm.getPreloadedChunks();
+            assertFalse(ma3Visible.isEmpty());
+            for (Chunk c : ma3Visible) {
+                assertTrue(((ChunkImpl) c).isRenderCacheReady(),
+                        "Visible chunk " + ChunkKey.toString(c.getChunkKey()) + " must be render-cached at zoom " + zoom);
+            }
+            for (Chunk c : ma3Preloaded) {
+                assertFalse(((ChunkImpl) c).isRenderCacheReady(),
+                        "Non-visible preloaded chunk " + ChunkKey.toString(c.getChunkKey()) + " must remain uncached");
+            }
+
+            java.util.Set<Texture> biomeAtlasTexSet = new java.util.HashSet<>();
+            for (com.spellstorm.assets.BiomeArtRegistry.BiomeAtlasId id : com.spellstorm.assets.BiomeArtRegistry.BiomeAtlasId.values()) {
+                biomeAtlasTexSet.add(ma3Tm.getBiomeAtlasTexture(id));
+            }
+            int biomeDrawCount = 0;
+            for (DrawCall dc : ma3Batch.draws) {
+                if (biomeAtlasTexSet.contains(dc.texture)) {
+                    biomeDrawCount++;
+                    assertEquals(BiomeVisualProfile.WHITE_RGBA8888, dc.rgba,
+                            "MA.3 baked biome ground/motif/transition art must draw untinted (Color.WHITE)");
+                }
+            }
+            assertTrue(biomeDrawCount >= ma3Visible.size() * 100,
+                    "Expected substantial MA.3 biome atlas draws across visible chunks");
+        } finally {
+            ma3Batch.dispose();
+            ma3Tm.dispose();
+        }
+
+        // 2. Verify legacy Phase D.1 canonical tinted fallback path when biome atlases are disabled
         TextureManager tm = new TextureManager();
+        tm.setBiomeAtlasesEnabled(false);
         tm.loadAll();
+        assertFalse(tm.hasBiomeAtlases());
 
         ChunkManagerImpl cm = new ChunkManagerImpl(PRIMARY_SEED, 64);
         FloatingOriginManager originManager = new FloatingOriginManager();
@@ -527,7 +581,6 @@ public class InfiniteWorldBiomeRenderTest {
         camera.setClampingEnabled(false);
         camera.setZoom(zoom);
         // Position spanning negative/positive chunk seam and E-W highway (gy=0)
-        Vector2D focus = new Vector2D(-16.0f, 0.0f);
         camera.snapTo(focus);
         cm.updateStreaming(focus, camera);
 
@@ -619,6 +672,7 @@ public class InfiniteWorldBiomeRenderTest {
     @DisplayName("Floating-origin rebase shifts draw coordinates without invalidating chunk render caches or altering tints")
     public void testFloatingOriginRebasePreservesCachedTintsAndShiftsDrawPositions() {
         TextureManager tm = new TextureManager();
+        tm.setBiomeAtlasesEnabled(false);
         tm.loadAll();
 
         ChunkManagerImpl cm = new ChunkManagerImpl(PRIMARY_SEED, 64);

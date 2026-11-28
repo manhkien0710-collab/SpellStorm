@@ -3,10 +3,17 @@ package com.spellstorm.assets;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.Texture.TextureFilter;
+import com.badlogic.gdx.graphics.Texture.TextureWrap;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
 import com.spellstorm.assets.AssetRegistry.TextureId;
+import com.spellstorm.assets.BiomeArtRegistry.BiomeAtlasId;
+import com.spellstorm.assets.BiomeArtRegistry.BiomePropId;
+import com.spellstorm.assets.BiomeArtRegistry.BiomePropVisual;
+import com.spellstorm.world.BiomeType;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -118,6 +125,17 @@ public class TextureManager implements Disposable {
     private final Map<SpriteSheetId, TextureRegion[]> sheetFrames = new HashMap<>();
     private final Map<String, Texture> namedTextures = new HashMap<>();
 
+    private boolean biomeAtlasesEnabled = true;
+    private boolean biomeAtlasesLoaded = false;
+    private final Map<BiomeAtlasId, Texture> biomeAtlasTextures = new EnumMap<>(BiomeAtlasId.class);
+    private final TextureRegion[][] biomeGroundRegions =
+            new TextureRegion[BiomeType.values().length][BiomeArtRegistry.BIOME_GROUND_FRAME_COUNT];
+    private final TextureRegion[][] biomeMotifRegions =
+            new TextureRegion[BiomeType.values().length][BiomeArtRegistry.BIOME_MOTIF_FRAME_COUNT];
+    private final TextureRegion[][] biomeTransitionRegions =
+            new TextureRegion[BiomeType.values().length][BiomeArtRegistry.BIOME_TRANSITION_FRAME_COUNT];
+    private final Map<BiomePropId, BiomePropVisual> biomePropVisuals = new EnumMap<>(BiomePropId.class);
+
     public TextureManager() {}
 
     /** Returns all 31 registered {@link SpriteSheetId} descriptors (9 extended + 22 complete). */
@@ -128,9 +146,29 @@ public class TextureManager implements Disposable {
         return Collections.unmodifiableList(all);
     }
 
+    public boolean isBiomeAtlasesEnabled() {
+        return biomeAtlasesEnabled;
+    }
+
     /**
-     * Loads all 36 registered textures and all 31 Milestone 2-4 sprite sheets,
-     * generating sprite sheet frames with Nearest-neighbor filtering.
+     * Enables or disables loading/usage of the MA.3 runtime biome atlases.
+     * Calling with {@code false} restores the Phase D.1 canonical tinted rendering path cleanly.
+     */
+    public void setBiomeAtlasesEnabled(boolean enabled) {
+        this.biomeAtlasesEnabled = enabled;
+        if (!enabled) {
+            disposeBiomeAtlases();
+        }
+    }
+
+    /** Returns {@code true} only when biome atlases are enabled AND all 6 atlases + metadata loaded cleanly. */
+    public boolean hasBiomeAtlases() {
+        return biomeAtlasesEnabled && biomeAtlasesLoaded;
+    }
+
+    /**
+     * Loads all 36 registered textures, all 31 Milestone 2-4 sprite sheets,
+     * and (when enabled) the 6 packed MA.3 biome atlases with Nearest-neighbor filtering.
      */
     public void loadAll() {
         for (TextureId id : TextureId.values()) {
@@ -141,6 +179,9 @@ public class TextureManager implements Disposable {
         }
         for (CompleteSheetId complete : CompleteSheetId.values()) {
             loadSheet(complete);
+        }
+        if (biomeAtlasesEnabled) {
+            loadBiomeAtlases();
         }
     }
 
@@ -340,6 +381,166 @@ public class TextureManager implements Disposable {
         return getSheetFrame(id, frameIndex);
     }
 
+    // =========================================================================
+    // MA.3 Runtime Biome Atlas Loading & Lookup
+    // =========================================================================
+
+    private void loadBiomeAtlases() {
+        if (biomeAtlasesLoaded) {
+            return;
+        }
+        FileHandle manifestHandle = AssetRegistry.resolveFile("textures", BiomeArtRegistry.MANIFEST_SUBPATH);
+        if (manifestHandle == null || !manifestHandle.exists()) {
+            System.err.println("[TextureManager] Notice: Biome atlas manifest not found: "
+                    + BiomeArtRegistry.MANIFEST_SUBPATH + " (using canonical tinted fallback)");
+            return;
+        }
+
+        try {
+            JsonValue root = new JsonReader().parse(manifestHandle);
+            if (root == null) {
+                return;
+            }
+            for (BiomeAtlasId atlasId : BiomeAtlasId.values()) {
+                FileHandle atlasHandle = AssetRegistry.resolveFile("textures", atlasId.getSubPath());
+                if (atlasHandle == null || !atlasHandle.exists()) {
+                    throw new IllegalStateException("Missing biome atlas texture: " + atlasId.getSubPath());
+                }
+                Texture tex = new Texture(atlasHandle);
+                tex.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
+                tex.setWrap(TextureWrap.ClampToEdge, TextureWrap.ClampToEdge);
+                biomeAtlasTextures.put(atlasId, tex);
+            }
+
+            JsonValue framesNode = root.get("frames");
+            if (framesNode == null) {
+                throw new IllegalStateException("Missing 'frames' array in " + BiomeArtRegistry.MANIFEST_SUBPATH);
+            }
+            Map<String, TextureRegion> parsedRegions = new HashMap<>(192);
+            Map<String, int[]> parsedMeta = new HashMap<>(192);
+            for (JsonValue f = framesNode.child; f != null; f = f.next) {
+                String name = f.getString("name", null);
+                String atlasKey = f.getString("atlas", null);
+                if (name == null || atlasKey == null) {
+                    continue;
+                }
+                BiomeAtlasId atlasId = BiomeAtlasId.valueOf(atlasKey);
+                Texture atlasTex = biomeAtlasTextures.get(atlasId);
+                if (atlasTex == null) {
+                    throw new IllegalStateException("Atlas not loaded for frame " + name + ": " + atlasKey);
+                }
+                int x = f.getInt("x");
+                int y = f.getInt("y");
+                int w = f.getInt("w");
+                int h = f.getInt("h");
+                int pivotX = f.getInt("pivotX", w / 2);
+                int pivotY = f.getInt("pivotY", h);
+                int groundingOffsetY = f.getInt("groundingOffsetY", 0);
+
+                parsedRegions.put(name, new TextureRegion(atlasTex, x, y, w, h));
+                parsedMeta.put(name, new int[]{w, h, pivotX, pivotY, groundingOffsetY});
+            }
+
+            // Bind ground (4), motif 3x3 (9), transitions (12) for all 5 BiomeType values
+            for (BiomeType biome : BiomeType.values()) {
+                BiomeAtlasId atlasId = BiomeAtlasId.valueOf(biome.name());
+                int bOrd = biome.ordinal();
+                for (int i = 0; i < BiomeArtRegistry.BIOME_GROUND_FRAME_COUNT; i++) {
+                    String fn = BiomeArtRegistry.getGroundFrameName(atlasId, i);
+                    TextureRegion reg = parsedRegions.get(fn);
+                    if (reg == null) {
+                        throw new IllegalStateException("Missing ground frame: " + fn);
+                    }
+                    biomeGroundRegions[bOrd][i] = reg;
+                }
+                for (int i = 0; i < BiomeArtRegistry.BIOME_MOTIF_FRAME_COUNT; i++) {
+                    String fn = BiomeArtRegistry.getMotifFrameName(atlasId, i);
+                    TextureRegion reg = parsedRegions.get(fn);
+                    if (reg == null) {
+                        throw new IllegalStateException("Missing motif frame: " + fn);
+                    }
+                    biomeMotifRegions[bOrd][i] = reg;
+                }
+                for (int i = 0; i < BiomeArtRegistry.BIOME_TRANSITION_FRAME_COUNT; i++) {
+                    String fn = BiomeArtRegistry.getTransitionFrameName(atlasId, i);
+                    TextureRegion reg = parsedRegions.get(fn);
+                    if (reg == null) {
+                        throw new IllegalStateException("Missing transition frame: " + fn);
+                    }
+                    biomeTransitionRegions[bOrd][i] = reg;
+                }
+            }
+
+            // Bind all 24 MA.2 props
+            for (BiomePropId propId : BiomePropId.values()) {
+                TextureRegion reg = parsedRegions.get(propId.getFrameName());
+                int[] meta = parsedMeta.get(propId.getFrameName());
+                if (reg == null || meta == null) {
+                    throw new IllegalStateException("Missing prop frame: " + propId.getFrameName());
+                }
+                biomePropVisuals.put(propId, new BiomePropVisual(
+                        propId, reg, meta[0], meta[1], meta[2], meta[3], meta[4]));
+            }
+
+            biomeAtlasesLoaded = true;
+        } catch (Exception e) {
+            System.err.println("[TextureManager] Warning: Failed to load biome atlases (" + e.getMessage()
+                    + "); falling back to canonical tinted terrain/props.");
+            disposeBiomeAtlases();
+        }
+    }
+
+    public Texture getBiomeAtlasTexture(BiomeAtlasId id) {
+        return id != null ? biomeAtlasTextures.get(id) : null;
+    }
+
+    public TextureRegion getBiomeGroundRegion(BiomeType biome, int frameIndex) {
+        if (!hasBiomeAtlases() || biome == null
+                || frameIndex < 0 || frameIndex >= BiomeArtRegistry.BIOME_GROUND_FRAME_COUNT) {
+            return null;
+        }
+        return biomeGroundRegions[biome.ordinal()][frameIndex];
+    }
+
+    public TextureRegion getBiomeMotifRegion(BiomeType biome, int cellIndex) {
+        if (!hasBiomeAtlases() || biome == null
+                || cellIndex < 0 || cellIndex >= BiomeArtRegistry.BIOME_MOTIF_FRAME_COUNT) {
+            return null;
+        }
+        return biomeMotifRegions[biome.ordinal()][cellIndex];
+    }
+
+    public TextureRegion getBiomeTransitionRegion(BiomeType biome, int transIndex) {
+        if (!hasBiomeAtlases() || biome == null
+                || transIndex < 0 || transIndex >= BiomeArtRegistry.BIOME_TRANSITION_FRAME_COUNT) {
+            return null;
+        }
+        return biomeTransitionRegions[biome.ordinal()][transIndex];
+    }
+
+    public BiomePropVisual getBiomePropVisual(BiomePropId propId) {
+        if (!hasBiomeAtlases() || propId == null) {
+            return null;
+        }
+        return biomePropVisuals.get(propId);
+    }
+
+    private void disposeBiomeAtlases() {
+        for (Texture tex : biomeAtlasTextures.values()) {
+            if (tex != null) {
+                tex.dispose();
+            }
+        }
+        biomeAtlasTextures.clear();
+        biomePropVisuals.clear();
+        for (int b = 0; b < biomeGroundRegions.length; b++) {
+            java.util.Arrays.fill(biomeGroundRegions[b], null);
+            java.util.Arrays.fill(biomeMotifRegions[b], null);
+            java.util.Arrays.fill(biomeTransitionRegions[b], null);
+        }
+        biomeAtlasesLoaded = false;
+    }
+
     @Override
     public void dispose() {
         for (Texture tex : textures.values()) {
@@ -364,5 +565,7 @@ public class TextureManager implements Disposable {
             }
         }
         namedTextures.clear();
+
+        disposeBiomeAtlases();
     }
 }

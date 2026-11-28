@@ -54,6 +54,10 @@ public class EngineConfig {
     private final String screenshotPath;
     private final float screenshotAtSeconds;
     private final boolean tracePacing;
+    private final boolean legacyBiomeArt;
+    private final float initialZoom;
+    private final String worldSavePath;
+    private final boolean worldSaveReadOnly;
 
     public EngineConfig() {
         this(new Builder());
@@ -75,6 +79,10 @@ public class EngineConfig {
         this.screenshotPath = builder.screenshotPath;
         this.screenshotAtSeconds = builder.screenshotAtSeconds;
         this.tracePacing = builder.tracePacing;
+        this.legacyBiomeArt = builder.legacyBiomeArt;
+        this.initialZoom = builder.initialZoom;
+        this.worldSavePath = builder.worldSavePath;
+        this.worldSaveReadOnly = builder.worldSaveReadOnly;
     }
 
     public static EngineConfig fromArgs(String[] args) {
@@ -88,6 +96,20 @@ public class EngineConfig {
                 case "--autoplay" -> builder.autoplay(true);
                 case "--debug" -> builder.debugMode(true);
                 case "--trace-pacing" -> builder.tracePacing(true);
+                case "--legacy-biome-art" -> builder.legacyBiomeArt(true);
+                case "--world-save" -> {
+                    if (i + 1 < args.length) {
+                        builder.worldSavePath(args[++i]);
+                    }
+                }
+                case "--world-save-readonly" -> builder.worldSaveReadOnly(true);
+                case "--zoom" -> {
+                    if (i + 1 < args.length) {
+                        try {
+                            builder.initialZoom(Float.parseFloat(args[++i]));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
                 case "--mode" -> {
                     if (i + 1 < args.length) {
                         builder.mode(args[++i]);
@@ -156,6 +178,11 @@ public class EngineConfig {
                         if (!val.isEmpty()) {
                             builder.mode(val);
                         }
+                    } else if (arg.startsWith("--world-save=")) {
+                        String val = arg.substring("--world-save=".length()).trim();
+                        if (!val.isEmpty()) {
+                            builder.worldSavePath(val);
+                        }
                     }
                 }
             }
@@ -219,6 +246,12 @@ public class EngineConfig {
     public String getScreenshotPath() { return screenshotPath; }
     public float getScreenshotAtSeconds() { return screenshotAtSeconds; }
     public boolean isTracePacing() { return tracePacing; }
+    public boolean isLegacyBiomeArt() { return legacyBiomeArt; }
+    public float getInitialZoom() { return initialZoom; }
+    public boolean hasInitialZoom() { return !Float.isNaN(initialZoom) && initialZoom > 0.0f; }
+    public String getWorldSavePath() { return worldSavePath; }
+    public boolean hasWorldSavePath() { return worldSavePath != null && !worldSavePath.trim().isEmpty(); }
+    public boolean isWorldSaveReadOnly() { return worldSaveReadOnly; }
 
     public static class Builder {
         private String mode = MODE_INFINITE;
@@ -236,6 +269,10 @@ public class EngineConfig {
         private String screenshotPath = null;
         private float screenshotAtSeconds = -1f;
         private boolean tracePacing = false;
+        private boolean legacyBiomeArt = false;
+        private float initialZoom = Float.NaN;
+        private String worldSavePath = null;
+        private boolean worldSaveReadOnly = false;
 
         public Builder windowSize(int width, int height) { this.windowWidth = width; this.windowHeight = height; return this; }
         public Builder windowWidth(int width) { this.windowWidth = width; return this; }
@@ -285,6 +322,10 @@ public class EngineConfig {
         public Builder screenshotPath(String v) { this.screenshotPath = v; return this; }
         public Builder screenshotAtSeconds(float v) { this.screenshotAtSeconds = v; return this; }
         public Builder tracePacing(boolean v) { this.tracePacing = v; return this; }
+        public Builder legacyBiomeArt(boolean v) { this.legacyBiomeArt = v; return this; }
+        public Builder initialZoom(float v) { this.initialZoom = v; return this; }
+        public Builder worldSavePath(String path) { this.worldSavePath = path; return this; }
+        public Builder worldSaveReadOnly(boolean v) { this.worldSaveReadOnly = v; return this; }
 
         public EngineConfig build() { return new EngineConfig(this); }
     }

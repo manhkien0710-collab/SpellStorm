@@ -1,0 +1,93 @@
+{
+  "tile_size": 32,
+  "size": [12, 8],
+  "tilesets": [
+    "desert_ground.json",
+    "desert_motif_3x3.json",
+    "desert_transitions.json",
+    "desert_prop_sandstone_spire.json",
+    "desert_prop_dry_scrub.json",
+    "desert_prop_bleached_driftwood.json",
+    "desert_prop_arid_tuft.json",
+    "../../ma1/ref_actors/wizard_idle_frame0.png",
+    "../../ma1/ref_actors/melee_fiend.png",
+    "../../ma1/ref_actors/spell_fire.png",
+    "../../ma1/ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "123GBVGVB123",
+        "456RLLLLR456",
+        "789LLLLLL789",
+        "BVGLLLLLLGVB",
+        "GBGLLLLLL123",
+        "123LLLLGG456",
+        "456GGVRBG789",
+        "789VGGBVGGVG"
+      ],
+      "legend": {
+        "G": "desert_ground_base",
+        "V": "desert_ground_var_cracked_clay",
+        "R": "desert_ground_var_pebble_drift",
+        "B": "desert_ground_base",
+        "L": "desert_hardpan_fill",
+        "1": "desert_motif_r0c0",
+        "2": "desert_motif_r0c1",
+        "3": "desert_motif_r0c2",
+        "4": "desert_motif_r1c0",
+        "5": "desert_motif_r1c1",
+        "6": "desert_motif_r1c2",
+        "7": "desert_motif_r2c0",
+        "8": "desert_motif_r2c1",
+        "9": "desert_motif_r2c2"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNY....",
+        "...Zi..jY...",
+        "...W....E...",
+        "...W...SQ...",
+        "...XSSQ.....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "desert_over_hardpan_edge_n",
+        "S": "desert_over_hardpan_edge_s",
+        "W": "desert_over_hardpan_edge_w",
+        "E": "desert_over_hardpan_edge_e",
+        "Z": "desert_over_hardpan_corner_nw",
+        "Y": "desert_over_hardpan_corner_ne",
+        "X": "desert_over_hardpan_corner_sw",
+        "Q": "desert_over_hardpan_corner_se",
+        "i": "desert_over_hardpan_inner_nw",
+        "j": "desert_over_hardpan_inner_ne",
+        "k": "desert_over_hardpan_inner_sw",
+        "l": "desert_over_hardpan_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {"sprite": "desert_sandstone_spire", "tile": [2, 2], "shadow": true, "seat": -2},
+    {"sprite": "desert_sandstone_spire", "tile": [9, 2], "shadow": true, "seat": -2},
+    {"sprite": "desert_sandstone_spire", "tile": [1, 6], "shadow": true, "seat": -2},
+    {"sprite": "desert_dry_scrub", "tile": [4, 5], "shadow": true, "seat": -2},
+    {"sprite": "desert_dry_scrub", "tile": [10, 4], "shadow": true, "seat": -2},
+    {"sprite": "desert_bleached_driftwood", "tile": [5, 6], "shadow": true, "seat": -2},
+    {"sprite": "desert_arid_tuft", "tile": [8, 1], "shadow": true, "seat": -2},
+    {"sprite": "desert_arid_tuft", "tile": [3, 6], "shadow": true, "seat": -2},
+    {"sprite": "wizard_idle_frame0", "tile": [5, 3], "shadow": true, "seat": -3},
+    {"sprite": "melee_fiend", "tile": [7, 3], "shadow": true, "seat": -3, "flip": "x"},
+    {"sprite": "spell_fire", "at": [196, 102], "z": 10},
+    {"sprite": "spell_ice", "at": [132, 110], "z": 10},
+    {"sprite": "wizard_idle_frame0", "tile": [7, 6], "shadow": true, "seat": -3},
+    {"sprite": "melee_fiend", "tile": [9, 6], "shadow": true, "seat": -3, "flip": "x"},
+    {"sprite": "spell_fire", "at": [266, 206], "z": 10},
+    {"sprite": "spell_ice", "at": [202, 210], "z": 10}
+  ]
+}

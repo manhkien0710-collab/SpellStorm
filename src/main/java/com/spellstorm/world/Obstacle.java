@@ -1,6 +1,7 @@
 package com.spellstorm.world;
 
 import com.badlogic.gdx.math.Rectangle;
+import com.spellstorm.assets.BiomeArtRegistry.BiomePropId;
 import com.spellstorm.math.CollisionUtils;
 import com.spellstorm.math.Vector2D;
 
@@ -24,24 +25,35 @@ public final class Obstacle {
     private final Rectangle visualBounds;
     private final boolean isSolid;
     private final long stableId;
+    private final boolean landmarkProp;
+    private final BiomePropId visualPropId;
 
     public Obstacle(DecoType type, Vector2D position, boolean solid) {
-        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f, solid, NO_STABLE_ID);
+        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f,
+                solid, NO_STABLE_ID, false, null);
     }
 
     public Obstacle(DecoType type, Vector2D position, boolean solid, long stableId) {
-        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f, solid, stableId);
+        this(type, position != null ? position.x : 0.0f, position != null ? position.y : 0.0f,
+                solid, stableId, false, null);
     }
 
     public Obstacle(DecoType type, float posX, float posY, boolean solid) {
-        this(type, posX, posY, solid, NO_STABLE_ID);
+        this(type, posX, posY, solid, NO_STABLE_ID, false, null);
     }
 
     public Obstacle(DecoType type, float posX, float posY, boolean solid, long stableId) {
+        this(type, posX, posY, solid, stableId, false, null);
+    }
+
+    public Obstacle(DecoType type, float posX, float posY, boolean solid, long stableId,
+                    boolean landmarkProp, BiomePropId visualPropId) {
         this.type = Objects.requireNonNull(type, "DecoType cannot be null");
         this.position = new Vector2D(posX, posY);
         this.isSolid = solid;
         this.stableId = stableId;
+        this.landmarkProp = landmarkProp;
+        this.visualPropId = visualPropId;
 
         this.collisionOffset = type.getCollisionOffset();
         this.collisionRadius = solid ? type.getDefaultCollisionRadius() : 0.0f;
@@ -96,11 +108,42 @@ public final class Obstacle {
         return stableId != NO_STABLE_ID;
     }
 
+    public boolean isLandmarkProp() {
+        return landmarkProp;
+    }
+
+    public BiomePropId getVisualPropId() {
+        return visualPropId;
+    }
+
+    /**
+     * Populates {@code out} with the effective world-space visual bounding rectangle
+     * covering both canonical {@link DecoType} bounds and any larger MA.2 {@link BiomePropId}
+     * sprite canvas (including its visual-only {@code groundingOffsetY}) for accurate frustum culling.
+     * Zero allocations.
+     */
+    public Rectangle computeEffectiveVisualBounds(Rectangle out) {
+        Rectangle target = (out != null) ? out : new Rectangle();
+        target.set(visualBounds);
+        if (visualPropId != null) {
+            float vx = position.x - visualPropId.getPivotX();
+            float vy = position.y - visualPropId.getPivotY() + visualPropId.getGroundingOffsetY();
+            float vw = visualPropId.getWidth();
+            float vh = visualPropId.getHeight();
+            float minX = Math.min(target.x, vx);
+            float minY = Math.min(target.y, vy);
+            float maxX = Math.max(target.x + target.width, vx + vw);
+            float maxY = Math.max(target.y + target.height, vy + vh);
+            target.set(minX, minY, maxX - minX, maxY - minY);
+        }
+        return target;
+    }
+
     /**
      * Returns a copy of this obstacle translated to the supplied coordinates while preserving identity.
      */
     public Obstacle withPosition(float newPosX, float newPosY) {
-        return new Obstacle(type, newPosX, newPosY, isSolid, stableId);
+        return new Obstacle(type, newPosX, newPosY, isSolid, stableId, landmarkProp, visualPropId);
     }
 
     /**

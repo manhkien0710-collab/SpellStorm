@@ -67,15 +67,19 @@ cd SpellStorm
 # 3. Build the project and package the standalone executable Fat JAR
 ./gradlew build
 
-# 4. Run headless asset verification (validates all 41 canonical runtime assets & exits 0)
+# 4. Run headless asset verification (validates all 48 canonical runtime assets & exits 0)
 ./gradlew run --args="--headless"
 
-# 5. Launch the game via Gradle
+# 5. Launch the game via Gradle (default: infinite chunk-streamed world)
 ./gradlew run
 
-# 6. Or run the packaged Fat JAR directly (with optional CLI flags)
-java -jar build/libs/SpellStorm-1.0.0-all.jar
-java -jar build/libs/SpellStorm-1.0.0-all.jar --seed 42 --width 1920 --height 1080
+# 6. Or run the packaged Fat JAR directly (infinite world or finite 128x128 tilemap)
+java -jar build/libs/SpellStorm-1.0.0-all.jar --mode infinite --seed 20261115
+java -jar build/libs/SpellStorm-1.0.0-all.jar --mode tilemap --seed 42 --width 1920 --height 1080
+
+# 7. Optional: persist local world edits/removed props to a JSON file (Infinite mode only;
+#    stores sparse world deltas — modified tiles and removed procedural obstacles — NOT full player HP/XP/inventory/enemy state)
+java -jar build/libs/SpellStorm-1.0.0-all.jar --mode infinite --seed 20261115 --world-save /path/to/world-delta.json
 ```
 
 #### Platform Notes
@@ -173,11 +177,16 @@ All flags are parsed by `EngineConfig.fromArgs(String[])` and consumed by `Deskt
 
 | Flag | Description |
 | :--- | :--- |
-| `--headless` | Verify all 41 canonical runtime assets (36 `TextureId` PNGs, 3 TTF fonts, `DejaVu-LICENSE.txt`, `assets/README.md`) without opening a window and exit `0`. |
+| `--headless` | Verify all 48 canonical runtime assets (36 base `TextureId` PNGs, 7 biome atlas PNG/metadata files, 3 TTF fonts, `DejaVu-LICENSE.txt`, `assets/README.md`) without opening a window and exit `0`. |
 | `--mode <infinite\|tilemap>` | Select world runtime mode (`infinite` default chunk-streamed world, or `tilemap` bounded `128x128` arena). Canonical form is `--mode <value>`; `--mode=<value>` is also accepted. |
+| `--world-save <path>` | Load and atomically save local **world deltas** (modified tiles and removed procedural props only) in `infinite` mode. Does **not** save player HP/XP/perks/position or active enemies. Canonical form `--world-save <path>` (`--world-save=<path>` also accepted). |
+| `--world-save-readonly` | Load `--world-save <path>` without writing changes back on exit. |
+| `--zoom <float>` | Override initial camera zoom (`0.75` to `2.25`, default `1.35`). |
 | `--autoplay` | Enable automated targeting/casting and automatic Level-Up card selection during test/demo runs. |
 | `--seed <long>` | Set a deterministic world/spawner/upgrade RNG seed (displayed on the Title and Pause screens). |
 | `--scenario <name>` | Launch a named deterministic verification scenario (`m5-boss`, `m5-elements`, etc.; legacy `--test-*` flags also map to `--scenario`). |
+| `--trace-pacing` | Emit per-window frame pacing, clock, and lifecycle diagnostic summary (`[PacingTrace]`) on exit. |
+| `--legacy-biome-art` | Disable the 5-biome runtime atlases and fall back to legacy terrain rendering. |
 | `--screenshot <path>` | Save a PNG screenshot of the backbuffer to `<path>`. |
 | `--screenshot-at <sec>` | Capture the `--screenshot` output after `<sec>` elapsed seconds. |
 | `--debug` | Enable debug hotkeys (`SPACE`, `H`, `L`) and debug HUD telemetry. |
@@ -192,10 +201,13 @@ All flags are parsed by `EngineConfig.fromArgs(String[])` and consumed by `Deskt
 ### Completed
 - **Core Java 21 + LibGDX Port (Milestones M1–M8)**: Full parity port of simulation math, A* octile navigation, collision resolution, combat & status effects, enemy spawner scaling, Ancient Golem Overlord boss, EXP & 7-rank perk progression, and temporary power-ups.
 - **Phase 2 Polish & Desktop App Shell**: Real Title/Pause/Settings/Codex/Tutorial/GameOver state machine, resize-safe `FitViewport` unprojection, rebalanced wave curve, and Fat JAR distribution packaging.
-- **2D Graphics & Animation Pipeline (Milestones M2–M5)**: Unified Arcane Storm pixel-art palette, animated hero/monster/boss/VFX/HUD/terrain sheets, cardinal biome transitions & animated river water with bridge clearance, Y-depth sorting + drop shadows, animated Catalyst Orb, campfire lighting glow, and live 1280×720 verification captures.
+- **2D Graphics & Animation Pipeline (Milestones M2–M5 & Map Art Pass MA.1–MA.3)**: Unified Arcane Storm pixel-art palette, animated hero/monster/boss/VFX/HUD sheets, 5-biome runtime terrain/prop/transition atlases (`Plains`, `Forest`, `Taiga`, `Tundra`, `Desert`) with coherent 3×3 motifs, 12-frame transitions, Y-depth canopy sorting, and live verification captures.
+- **Infinite Procedural World, Local World-Delta Persistence (F.1/F.2) & Spawner Safety (`feature/infinite-world`)**: Chunk-streamed infinite world with floating-origin rebasing, ancient ruins landmarks, versioned atomic local world-delta save/load (`--world-save`), camera-aware off-screen placement, fail-closed spawn fallbacks, and unified `InfiniteWorld` leash/Boss relocation.
 
-### Planned
-- **[Planned] Infinite Procedural World Generation**: Chunk-streamed infinite world expansion beyond the fixed `128×128` arena, featuring deterministic chunk seeding across seamless biome regions, dynamic river/landmark continuity, and streaming A\* navigation grids.
+### Known Playable Limitations & Planned Next Scope
+- **Local Save Scope**: `--world-save` persists sparse world deltas (tile edits and removed procedural obstacles) only; full player run-state save (HP, XP, perks, active enemies) is not implemented.
+- **River Reachability & Boss/Bridge Clearance (Planned Next)**: Enemies spawning across wide rivers in `InfiniteWorld` do not yet perform global reachability validation, and vertical bridges (`BRIDGE_V`, `96px`) remain narrower than `BossEnemy` diameter (`100px`).
+- **Deferred Tuning & Diagnostics**: Custom Boss `BalanceConfig` parity, biome-weighted spawns, driver-level GPU VRAM accounting, and long unattended soak telemetry remain tracked as separate follow-up work.
 
 ---
 

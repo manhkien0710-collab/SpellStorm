@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "desert_bleached_driftwood",
+  "canvas": [38, 22],
+  "pivot": [19, 22],
+  "palette": {
+    "o": "#14101a",
+    "K": "#3d2219",
+    "k": "#573224",
+    "s": "#6b5748",
+    "S": "#8c7561",
+    "r": "#ad947c",
+    "R": "#ccb59b",
+    "d": "#5c4d32",
+    "m": "#786742",
+    "l": "#998557",
+    "L": "#b5a06b"
+  },
+  "frames": [
+    {
+      "name": "desert_bleached_driftwood",
+      "duration_ms": 100,
+      "rows": [
+        "......................................",
+        "......................................",
+        "......................................",
+        "......................................",
+        "........oo............................",
+        ".......oRRo..........oo...............",
+        "......oRRro.........oRro..............",
+        "......oRrSo..oo.....oRSo..............",
+        ".......oRSo.oRRo...orSo...............",
+        ".......orSoorRro...orSo........oo.....",
+        "....oo..orSSrRSo..oRRro.......oRro....",
+        "...oRRo..orSSrSoooRRrSoooooo.orSo.....",
+        "...oRrSo.oRRrrSSSRRrSSrrrrrRoRRSo.....",
+        "....oRrSooRRrSSsrrSSssrrrrrRrRSo......",
+        ".....oRrSrRssskksssSkksssssrRSo.......",
+        "......oRrSsskKkksssSssskksssso........",
+        ".......oRssKkkkkkkssskkkkkKKo.........",
+        ".......olmosssKKKKKKkkkkKKKmo.........",
+        "......oLmmdoKKKKoooKKKKoommdo.........",
+        "......odddo.oooo...oooo..oddo.........",
+        ".......ooo................oo..........",
+        "......................................"
+      ]
+    }
+  ]
+}

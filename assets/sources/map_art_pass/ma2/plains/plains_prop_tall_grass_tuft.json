@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "plains_tall_grass_tuft",
+  "canvas": [
+    24,
+    24
+  ],
+  "pivot": [
+    12,
+    24
+  ],
+  "palette": {
+    "o": "#14101a",
+    "D": "#2c4d26",
+    "d": "#3e6b2d",
+    "m": "#588c38",
+    "l": "#73ab46",
+    "L": "#94c958",
+    "h": "#b5e077",
+    "K": "#3b2619",
+    "k": "#543825",
+    "b": "#734e34",
+    "y": "#d19c26",
+    "Y": "#f2cb4b",
+    "c": "#d9b94e"
+  },
+  "frames": [
+    {
+      "name": "plains_tall_grass_tuft",
+      "duration_ms": 100,
+      "rows": [
+        "........................",
+        "........................",
+        "........................",
+        ".......o.......o........",
+        "......oYo..o..oco.......",
+        "......oyLooYo.oylo......",
+        "......ocLooycoolo.......",
+        ".......oLLoohoolo.......",
+        "....o...oLoohoolo.......",
+        "...oYo..oLoohollo.......",
+        "...oco..oLLoholmo..oo...",
+        "....oho.ollhhomo..ommo..",
+        "....ohho.olhhomo..omo...",
+        ".....oho.olLLmmo.omo....",
+        ".....ohLoolLLmmoolmo....",
+        "....o.oLoolLLmmollo.....",
+        "...oLooLLolLLmmdldo.....",
+        "....oLLoLLdLLddddo......",
+        ".....ommLLoLLddddo......",
+        "......ommmmmmmddDo......",
+        "......ommdDmDdDDo.......",
+        ".......okKbdDbkDo.......",
+        "........oKKKKKDo........",
+        ".........oooooo........."
+      ]
+    }
+  ]
+}

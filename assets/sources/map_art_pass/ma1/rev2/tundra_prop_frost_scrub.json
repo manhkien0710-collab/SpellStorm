@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "tundra_frost_scrub",
+  "canvas": [24, 20],
+  "pivot": [12, 20],
+  "palette": {
+    "o": "#14101a",
+    "i": "#1e2230",
+    "c": "#282e3d",
+    "s": "#394154",
+    "m": "#525c70",
+    "l": "#707e94",
+    "r": "#92a3b8",
+    "R": "#b4c5d9",
+    "S": "#d4e2ef",
+    "v": "#415956",
+    "t": "#53706a",
+    "T": "#6e8f85",
+    "b": "#2b1e29",
+    "w": "#4a3542",
+    "u": "#6b525c"
+  },
+  "frames": [
+    {
+      "name": "tundra_frost_scrub",
+      "duration_ms": 100,
+      "rows": [
+        "........................",
+        "..............ooo..ooo..",
+        "............ooTTtoTTRo..",
+        "......ooo..oTTtvooTtvo..",
+        ".....oSRRo.oowubbbowbo..",
+        "....oTTtuoo.oubuuTTto...",
+        "...oTtbuuwooooubuTTtvo..",
+        "....oobbbuwbooTbwubtvo..",
+        "....ooowubwbooTTwuboo...",
+        "...oSSRuwwboooSSRoowbo..",
+        "..oSSRlmubboooSRRlmooo..",
+        "..oRlmmwuwbboorlmmsso...",
+        ".oTTtlmswubSSrlmmsscco..",
+        ".oTvtmmssuSSRRlmssccco..",
+        "..ovvsssccSRmlmsscccoo..",
+        "...occssccllmmssccco....",
+        "....occcccsssssccco.....",
+        ".....ooocccccccooo......",
+        ".......ooooooooo........",
+        "........................"
+      ]
+    }
+  ]
+}

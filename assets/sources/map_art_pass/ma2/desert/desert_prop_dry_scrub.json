@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "desert_dry_scrub",
+  "canvas": [32, 26],
+  "pivot": [16, 26],
+  "palette": {
+    "o": "#14101a",
+    "K": "#3d2219",
+    "k": "#573224",
+    "b": "#734431",
+    "w": "#945b40",
+    "s": "#6b5748",
+    "S": "#8c7561",
+    "d": "#5c4d32",
+    "m": "#786742",
+    "l": "#998557",
+    "L": "#b5a06b"
+  },
+  "frames": [
+    {
+      "name": "desert_dry_scrub",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        ".............ooo................",
+        "............oLLlo...............",
+        ".......ooo.oLlmdo...ooo.........",
+        "......oLLlooLmmddo.oLllo........",
+        ".....oLlmdooLmddkooLlmdo........",
+        ".....omdddooomdkooLmdddoooo.....",
+        "...oooomddoLLmdooomddkoollo.....",
+        "..oLloooddoLmmmdoSmdkooomdo.....",
+        "..olmdooSoolmddkoSmkko.oSdo.....",
+        "...ommdooboolmddoobko..oSo......",
+        ".oooooddoobkoSmdoobkkoobo.......",
+        "oLllooSdoobkoobkoobkkooo........",
+        "olmmddoSkoobkSSkoobko...........",
+        ".omddkkoooobkbkkoobko...........",
+        "..oodkkooobbkbKkkbko............",
+        "....ookkbbwbbKkbkkoo............",
+        "......ookbbwKkbkko..............",
+        ".......oKkbwbKkbko..............",
+        "......oKKwbwbKKbKko.............",
+        ".....oKKKwbKKKKKbKko............",
+        ".....oKKKKKooooKKKKo............",
+        "......ooooo....oooo.............",
+        "................................"
+      ]
+    }
+  ]
+}

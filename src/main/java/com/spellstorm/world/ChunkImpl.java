@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.spellstorm.assets.BiomeArtRegistry;
 import com.spellstorm.assets.TextureManager;
 import com.spellstorm.assets.TextureManager.CompleteSheetId;
 import com.spellstorm.math.CollisionUtils;
@@ -62,18 +63,32 @@ public class ChunkImpl implements Chunk {
     private long southEdgeVersion = nextBorderVersion();
     private long westEdgeVersion = nextBorderVersion();
 
+    private static final BiomeType[] BIOME_VALUES = BiomeType.values();
+    private static final ThreadLocal<BiomeTerrainAppearance.TransitionScratch> BIOME_TRANS_SCRATCH =
+            ThreadLocal.withInitial(BiomeTerrainAppearance.TransitionScratch::new);
+
     // Lazy bounded per-chunk render cache (allocated ONLY on prepareRenderCache / tinted draw)
     private byte[] cachedVariantFrames;
     private int[] cachedTileTints;
     private byte[] cachedTransitionMasks;
     private int[] cachedTransitionTints;
     private boolean hasAnyCachedTransitions = false;
+    private byte[] cachedBiomeGroundAtlas;
+    private byte[] cachedBiomeGroundFrame;
+    private byte[] cachedBiomeTransPerTileCounts;
+    private short[] cachedBiomeTransTileIdx;
+    private byte[] cachedBiomeTransPacked;
+    private int cachedBiomeTransCount = 0;
     private Autotiler cachedAutotiler;
     private WorldGrid cachedWorld;
     private long cachedNeighborNorthVer;
     private long cachedNeighborEastVer;
     private long cachedNeighborSouthVer;
     private long cachedNeighborWestVer;
+    private long cachedNeighborNWVer;
+    private long cachedNeighborNEVer;
+    private long cachedNeighborSWVer;
+    private long cachedNeighborSEVer;
     private boolean renderCacheDirty = true;
 
     private static long nextBorderVersion() {
@@ -262,6 +277,11 @@ public class ChunkImpl implements Chunk {
         this.proceduralGenerationVersion = generationVersion;
         this.proceduralTemplateVersion = templateVersion;
         this.landmarkLayoutDiverged = landmarkLayoutDiverged;
+        // Clean procedural edges match unloaded sampleTileType fallback (0L) until mutated by setLocalTile/applyDelta
+        this.northEdgeVersion = 0L;
+        this.eastEdgeVersion = 0L;
+        this.southEdgeVersion = 0L;
+        this.westEdgeVersion = 0L;
     }
 
     @Override
@@ -486,6 +506,12 @@ public class ChunkImpl implements Chunk {
             }
         }
 
+        String attachErr = WorldSaveCodec.validateSnapshotAttachments(delta);
+        if (attachErr != null) {
+            return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_INVALID_DELTA,
+                    ChunkDelta.frozenCopyOf(delta), attachErr);
+        }
+
         // Apply tile edits via tracked setLocalTile path (maintains RT-005 edge versions & dirty flag)
         for (Map.Entry<Short, Byte> entry : delta.getTileModifications().entrySet()) {
             int idx = entry.getKey() & 0xFFFF;
@@ -560,16 +586,16 @@ public class ChunkImpl implements Chunk {
      * is already clean for the given autotiler and world reference.
      */
     private void bumpBorderVersionsForLocalTile(int lx, int ly) {
-        if (ly == 0) {
+        if (ly <= 1) {
             northEdgeVersion = nextBorderVersion();
         }
-        if (lx == CHUNK_TILES - 1) {
+        if (lx >= CHUNK_TILES - 2) {
             eastEdgeVersion = nextBorderVersion();
         }
-        if (ly == CHUNK_TILES - 1) {
+        if (ly >= CHUNK_TILES - 2) {
             southEdgeVersion = nextBorderVersion();
         }
-        if (lx == 0) {
+        if (lx <= 1) {
             westEdgeVersion = nextBorderVersion();
         }
     }
@@ -589,7 +615,11 @@ public class ChunkImpl implements Chunk {
         return readNeighborBorderVersion(world, chunkX, chunkY - 1, EDGE_S) == cachedNeighborNorthVer
                 && readNeighborBorderVersion(world, chunkX + 1, chunkY, EDGE_W) == cachedNeighborEastVer
                 && readNeighborBorderVersion(world, chunkX, chunkY + 1, EDGE_N) == cachedNeighborSouthVer
-                && readNeighborBorderVersion(world, chunkX - 1, chunkY, EDGE_E) == cachedNeighborWestVer;
+                && readNeighborBorderVersion(world, chunkX - 1, chunkY, EDGE_E) == cachedNeighborWestVer
+                && readDiagonalBorderVersion(world, chunkX - 1, chunkY - 1, EDGE_E, EDGE_S) == cachedNeighborNWVer
+                && readDiagonalBorderVersion(world, chunkX + 1, chunkY - 1, EDGE_W, EDGE_S) == cachedNeighborNEVer
+                && readDiagonalBorderVersion(world, chunkX - 1, chunkY + 1, EDGE_E, EDGE_N) == cachedNeighborSWVer
+                && readDiagonalBorderVersion(world, chunkX + 1, chunkY + 1, EDGE_W, EDGE_N) == cachedNeighborSEVer;
     }
 
     private void captureNeighborBorderVersions(WorldGrid world) {
@@ -597,6 +627,22 @@ public class ChunkImpl implements Chunk {
         this.cachedNeighborEastVer = readNeighborBorderVersion(world, chunkX + 1, chunkY, EDGE_W);
         this.cachedNeighborSouthVer = readNeighborBorderVersion(world, chunkX, chunkY + 1, EDGE_N);
         this.cachedNeighborWestVer = readNeighborBorderVersion(world, chunkX - 1, chunkY, EDGE_E);
+        this.cachedNeighborNWVer = readDiagonalBorderVersion(world, chunkX - 1, chunkY - 1, EDGE_E, EDGE_S);
+        this.cachedNeighborNEVer = readDiagonalBorderVersion(world, chunkX + 1, chunkY - 1, EDGE_W, EDGE_S);
+        this.cachedNeighborSWVer = readDiagonalBorderVersion(world, chunkX - 1, chunkY + 1, EDGE_E, EDGE_N);
+        this.cachedNeighborSEVer = readDiagonalBorderVersion(world, chunkX + 1, chunkY + 1, EDGE_W, EDGE_N);
+    }
+
+    private static long readDiagonalBorderVersion(WorldGrid world, int nx, int ny, int edgeA, int edgeB) {
+        if (world == null) {
+            return 0L;
+        }
+        long verA = readNeighborBorderVersion(world, nx, ny, edgeA);
+        long verB = readNeighborBorderVersion(world, nx, ny, edgeB);
+        if (verA == 0L && verB == 0L) {
+            return 0L;
+        }
+        return ChunkSeeder.splitMix64(verA ^ Long.rotateLeft(verB, 27)) | 1L;
     }
 
     private static long readNeighborBorderVersion(WorldGrid world, int nx, int ny, int neighborEdgeDir) {
@@ -604,7 +650,12 @@ public class ChunkImpl implements Chunk {
             return 0L;
         }
         Chunk neighbor = world.peekLoadedChunk(nx, ny);
-        return neighbor != null ? neighbor.getBorderEdgeVersion(neighborEdgeDir) : 0L;
+        long loadedVer = neighbor != null ? neighbor.getBorderEdgeVersion(neighborEdgeDir) : 0L;
+        long deltaVer = world.peekStoredDeltaBorderVersion(nx, ny, neighborEdgeDir);
+        if (loadedVer == 0L && deltaVer == 0L) {
+            return 0L;
+        }
+        return ChunkSeeder.splitMix64(loadedVer ^ Long.rotateLeft(deltaVer, 31)) | 1L;
     }
 
     public void prepareRenderCache(Autotiler autotiler, WorldGrid world) {
@@ -625,6 +676,23 @@ public class ChunkImpl implements Chunk {
         if (cachedTransitionMasks == null) {
             cachedTransitionMasks = new byte[TILE_COUNT];
         }
+        if (cachedBiomeGroundAtlas == null) {
+            cachedBiomeGroundAtlas = new byte[TILE_COUNT];
+        }
+        if (cachedBiomeGroundFrame == null) {
+            cachedBiomeGroundFrame = new byte[TILE_COUNT];
+        }
+        if (cachedBiomeTransPerTileCounts == null) {
+            cachedBiomeTransPerTileCounts = new byte[TILE_COUNT];
+        }
+        if (cachedBiomeTransTileIdx == null) {
+            cachedBiomeTransTileIdx = new short[256];
+            cachedBiomeTransPacked = new byte[256];
+        }
+
+        TerrainGenerator gen = autotiler.getTerrainGenerator();
+        BiomeTerrainAppearance.TransitionScratch transScratch = BIOME_TRANS_SCRATCH.get();
+        int transCursor = 0;
 
         boolean anyTransitions = false;
         for (int ly = 0; ly < CHUNK_TILES; ly++) {
@@ -638,6 +706,31 @@ public class ChunkImpl implements Chunk {
 
                 cachedVariantFrames[idx] = (byte) autotiler.selectVariantFrame(type, gx, gy);
                 cachedTileTints[idx] = autotiler.computeTileTintRgba8888(type, gx, gy);
+
+                int resolvedBiomeGround = BiomeTerrainAppearance.resolveGroundAppearance(
+                        gen, this, world, gx, gy, type);
+                if (resolvedBiomeGround < 0) {
+                    cachedBiomeGroundAtlas[idx] = BiomeTerrainAppearance.CANONICAL_FALLBACK;
+                    cachedBiomeGroundFrame[idx] = -1;
+                } else {
+                    cachedBiomeGroundAtlas[idx] = (byte) (resolvedBiomeGround >>> 8);
+                    cachedBiomeGroundFrame[idx] = (byte) (resolvedBiomeGround & 0xFF);
+                }
+
+                BiomeTerrainAppearance.resolveTileTransitions(gen, this, world, gx, gy, type, transScratch);
+                cachedBiomeTransPerTileCounts[idx] = (byte) transScratch.count;
+                if (transScratch.count > 0) {
+                    if (transCursor + transScratch.count > cachedBiomeTransTileIdx.length) {
+                        int newCap = Math.max(cachedBiomeTransTileIdx.length * 2, transCursor + transScratch.count);
+                        cachedBiomeTransTileIdx = java.util.Arrays.copyOf(cachedBiomeTransTileIdx, newCap);
+                        cachedBiomeTransPacked = java.util.Arrays.copyOf(cachedBiomeTransPacked, newCap);
+                    }
+                    for (int t = 0; t < transScratch.count; t++) {
+                        cachedBiomeTransTileIdx[transCursor] = (short) idx;
+                        cachedBiomeTransPacked[transCursor] = (byte) ((transScratch.outBiomes[t] << 4) | (transScratch.outFrames[t] & 0x0F));
+                        transCursor++;
+                    }
+                }
 
                 int grassMask = 0;
                 int shoreMask = 0;
@@ -685,6 +778,7 @@ public class ChunkImpl implements Chunk {
             }
         }
 
+        this.cachedBiomeTransCount = transCursor;
         this.hasAnyCachedTransitions = anyTransitions;
         this.cachedAutotiler = autotiler;
         this.cachedWorld = world;
@@ -698,7 +792,34 @@ public class ChunkImpl implements Chunk {
                 && cachedVariantFrames != null
                 && cachedTileTints != null
                 && cachedTransitionMasks != null
+                && cachedBiomeGroundAtlas != null
+                && cachedBiomeGroundFrame != null
                 && areNeighborBordersCurrent(cachedWorld);
+    }
+
+    public int getCachedBiomeGroundAtlas(int lx, int ly) {
+        if (!isRenderCacheReady() || lx < 0 || lx >= CHUNK_TILES || ly < 0 || ly >= CHUNK_TILES) {
+            return -1;
+        }
+        return cachedBiomeGroundAtlas[(ly << 5) | lx];
+    }
+
+    public int getCachedBiomeGroundFrame(int lx, int ly) {
+        if (!isRenderCacheReady() || lx < 0 || lx >= CHUNK_TILES || ly < 0 || ly >= CHUNK_TILES) {
+            return -1;
+        }
+        return cachedBiomeGroundFrame[(ly << 5) | lx];
+    }
+
+    public int getCachedBiomeTransitionCount() {
+        return isRenderCacheReady() ? cachedBiomeTransCount : 0;
+    }
+
+    public int getCachedBiomeTransitionCountAt(int lx, int ly) {
+        if (!isRenderCacheReady() || lx < 0 || lx >= CHUNK_TILES || ly < 0 || ly >= CHUNK_TILES) {
+            return 0;
+        }
+        return cachedBiomeTransPerTileCounts[(ly << 5) | lx] & 0xFF;
     }
 
     public int getCachedVariantFrame(int lx, int ly) {
@@ -757,6 +878,7 @@ public class ChunkImpl implements Chunk {
 
         boolean hasWaterAnim = textureManager.hasExtendedSheet(CompleteSheetId.WATER_ANIM);
         boolean hasVariants = textureManager.hasExtendedSheet(CompleteSheetId.TERRAIN_VARIANTS);
+        boolean useBiomeAtlases = autotiler != null && textureManager.hasBiomeAtlases();
         boolean hasTransitions = autotiler != null
                 && textureManager.hasExtendedSheet(CompleteSheetId.TERRAIN_TRANSITIONS);
 
@@ -765,39 +887,54 @@ public class ChunkImpl implements Chunk {
 
         int activeTint = 0; // Low alpha byte 0 ensures the first drawn tile always sets batch color
         try {
-            // Pass 1: Base tiles / TERRAIN_VARIANTS / WATER_ANIM with cached biome tint
+            // Pass 1: MA.3 packed biome ground/motif/fill (untinted WHITE) or Phase D.1 canonical fallback
             for (int ly = 0; ly < CHUNK_TILES; ly++) {
                 int rowOffset = ly << 5;
                 float drawY = worldOriginY + ly * TileMap.TILE_SIZE;
 
                 for (int lx = 0; lx < CHUNK_TILES; lx++) {
                     int idx = rowOffset | lx;
-                    TileType type = TileType.fromId(tiles[idx] & 0xFF);
                     TextureRegion baseRegion = null;
+                    int tileTint = BiomeVisualProfile.WHITE_RGBA8888;
 
-                    if (type == TileType.WATER && hasWaterAnim) {
-                        baseRegion = textureManager.getExtendedFrame(CompleteSheetId.WATER_ANIM, waterFrame);
-                    } else if (hasVariants) {
-                        int variantIdx;
-                        if (autotiler != null) {
-                            variantIdx = cachedVariantFrames[idx];
-                        } else {
-                            long gx = ChunkKey.chunkLocalToGlobalTileX(chunkX, lx);
-                            long gy = ChunkKey.chunkLocalToGlobalTileY(chunkY, ly);
-                            variantIdx = TileMap.selectTerrainVariantFrame(type, (int) gx, (int) gy);
-                        }
-                        if (variantIdx >= 0) {
-                            baseRegion = textureManager.getExtendedFrame(CompleteSheetId.TERRAIN_VARIANTS, variantIdx);
+                    if (useBiomeAtlases) {
+                        int atlasOrd = cachedBiomeGroundAtlas[idx];
+                        if (atlasOrd >= 0) {
+                            BiomeType atlasBiome = BIOME_VALUES[atlasOrd];
+                            int frameCode = cachedBiomeGroundFrame[idx] & 0xFF;
+                            baseRegion = (frameCode < BiomeArtRegistry.BIOME_GROUND_FRAME_COUNT)
+                                    ? textureManager.getBiomeGroundRegion(atlasBiome, frameCode)
+                                    : textureManager.getBiomeMotifRegion(
+                                            atlasBiome, frameCode - BiomeArtRegistry.BIOME_GROUND_FRAME_COUNT);
                         }
                     }
+
                     if (baseRegion == null) {
-                        baseRegion = textureManager.getRegion(type.getTextureId());
+                        TileType type = TileType.fromId(tiles[idx] & 0xFF);
+                        if (type == TileType.WATER && hasWaterAnim) {
+                            baseRegion = textureManager.getExtendedFrame(CompleteSheetId.WATER_ANIM, waterFrame);
+                        } else if (hasVariants) {
+                            int variantIdx;
+                            if (autotiler != null) {
+                                variantIdx = cachedVariantFrames[idx];
+                            } else {
+                                long gx = ChunkKey.chunkLocalToGlobalTileX(chunkX, lx);
+                                long gy = ChunkKey.chunkLocalToGlobalTileY(chunkY, ly);
+                                variantIdx = TileMap.selectTerrainVariantFrame(type, (int) gx, (int) gy);
+                            }
+                            if (variantIdx >= 0) {
+                                baseRegion = textureManager.getExtendedFrame(CompleteSheetId.TERRAIN_VARIANTS, variantIdx);
+                            }
+                        }
+                        if (baseRegion == null) {
+                            baseRegion = textureManager.getRegion(type.getTextureId());
+                        }
+                        tileTint = (autotiler != null)
+                                ? cachedTileTints[idx]
+                                : BiomeVisualProfile.WHITE_RGBA8888;
                     }
 
                     if (baseRegion != null && baseRegion.getTexture() != null) {
-                        int tileTint = (autotiler != null)
-                                ? cachedTileTints[idx]
-                                : BiomeVisualProfile.WHITE_RGBA8888;
                         if (tileTint != activeTint) {
                             Autotiler.applyBatchTint(batch, tileTint);
                             activeTint = tileTint;
@@ -808,8 +945,57 @@ public class ChunkImpl implements Chunk {
                 }
             }
 
-            // Pass 2: Tinted grass overhangs & shoreline fringes via autotiler
-            if (hasTransitions && hasAnyCachedTransitions) {
+            if (useBiomeAtlases) {
+                // Pass 2a: MA.3 transparent 12-frame biome & edge transition overlays (untinted WHITE)
+                if (cachedBiomeTransCount > 0) {
+                    if (activeTint != BiomeVisualProfile.WHITE_RGBA8888) {
+                        batch.setColor(Color.WHITE);
+                        activeTint = BiomeVisualProfile.WHITE_RGBA8888;
+                    }
+                    for (int i = 0; i < cachedBiomeTransCount; i++) {
+                        int idx = cachedBiomeTransTileIdx[i] & 0xFFFF;
+                        int packed = cachedBiomeTransPacked[i] & 0xFF;
+                        BiomeType transBiome = BIOME_VALUES[packed >>> 4];
+                        int transFrame = packed & 0x0F;
+                        TextureRegion overlay = textureManager.getBiomeTransitionRegion(transBiome, transFrame);
+                        if (overlay != null && overlay.getTexture() != null) {
+                            int lx = idx & (CHUNK_TILES - 1);
+                            int ly = idx >>> 5;
+                            float drawX = worldOriginX + lx * TileMap.TILE_SIZE;
+                            float drawY = worldOriginY + ly * TileMap.TILE_SIZE;
+                            drawRegionYDown(batch, overlay, drawX, drawY, TileMap.TILE_SIZE, TileMap.TILE_SIZE);
+                        }
+                    }
+                }
+
+                // Pass 2b: Water shoreline fringes (never overlapping bridges)
+                if (hasTransitions && hasAnyCachedTransitions) {
+                    for (int ly = 0; ly < CHUNK_TILES; ly++) {
+                        int rowOffset = ly << 5;
+                        float drawY = worldOriginY + ly * TileMap.TILE_SIZE;
+                        for (int lx = 0; lx < CHUNK_TILES; lx++) {
+                            int idx = rowOffset | lx;
+                            int shoreMask = (cachedTransitionMasks[idx] & 0xFF) >>> 4;
+                            if (shoreMask == 0) {
+                                continue;
+                            }
+                            float drawX = worldOriginX + lx * TileMap.TILE_SIZE;
+                            int baseTintIdx = idx << 2;
+                            autotiler.drawTileTransitionsTinted(
+                                    batch, textureManager,
+                                    0, shoreMask,
+                                    drawX, drawY,
+                                    BiomeVisualProfile.WHITE_RGBA8888, BiomeVisualProfile.WHITE_RGBA8888,
+                                    BiomeVisualProfile.WHITE_RGBA8888, BiomeVisualProfile.WHITE_RGBA8888,
+                                    cachedTransitionTints[baseTintIdx],
+                                    cachedTransitionTints[baseTintIdx | 1],
+                                    cachedTransitionTints[baseTintIdx | 2],
+                                    cachedTransitionTints[baseTintIdx | 3]);
+                        }
+                    }
+                }
+            } else if (hasTransitions && hasAnyCachedTransitions) {
+                // Legacy D.1 Pass 2: Tinted grass overhangs & shoreline fringes via autotiler
                 for (int ly = 0; ly < CHUNK_TILES; ly++) {
                     int rowOffset = ly << 5;
                     float drawY = worldOriginY + ly * TileMap.TILE_SIZE;

@@ -49,6 +49,9 @@ public abstract class Enemy extends Character {
     private WorldGrid cachedTileMapAdapter = null;
     protected float animTimer = 0.0f;
     private boolean facingLeft = false;
+    private float farOffscreenTimer = 0.0f;
+    private float relocateRetryTimer = 0.0f;
+    private boolean awaitingRelocation = false;
 
     // Optional direct target reference
     protected Player target;
@@ -604,6 +607,65 @@ public abstract class Enemy extends Character {
     @Override
     public void rebase(float deltaX, float deltaY) {
         applyOriginDelta(deltaX, deltaY);
+    }
+
+    public float getFarOffscreenTimer() {
+        return farOffscreenTimer;
+    }
+
+    public void incrementFarOffscreenTimer(float dt) {
+        if (dt > 0.0f) {
+            this.farOffscreenTimer += dt;
+        }
+    }
+
+    public void resetFarOffscreenTimer() {
+        this.farOffscreenTimer = 0.0f;
+    }
+
+    public float getRelocateRetryTimer() {
+        return relocateRetryTimer;
+    }
+
+    public void decrementRelocateRetryTimer(float dt) {
+        if (dt > 0.0f) {
+            this.relocateRetryTimer = Math.max(0.0f, this.relocateRetryTimer - dt);
+        }
+    }
+
+    public void setRelocateRetryTimer(float seconds) {
+        this.relocateRetryTimer = Math.max(0.0f, seconds);
+    }
+
+    public boolean isAwaitingRelocation() {
+        return awaitingRelocation;
+    }
+
+    public void setAwaitingRelocation(boolean awaitingRelocation) {
+        this.awaitingRelocation = awaitingRelocation;
+    }
+
+    /**
+     * Relocates this enemy instance (preserving identity, HP, armor, and combat cooldowns)
+     * while clearing cached pathfinding and velocity.
+     */
+    public void relocateTo(Vector2D newPosition) {
+        if (newPosition != null) {
+            this.position.set(newPosition);
+            this.navLastPosition.set(newPosition);
+        }
+        this.velocity.setZero();
+        this.navPath.clear();
+        this.navWaypointIndex = 0;
+        this.navRepathTimer = 0.0f;
+        this.navLastTargetPos.setZero();
+        this.navStuckTimer = 0.0f;
+        this.navStuckRecoveryTimer = 0.0f;
+        this.navPathIsPartial = false;
+        this.navPartialRepathCount = 0;
+        this.farOffscreenTimer = 0.0f;
+        this.relocateRetryTimer = 0.0f;
+        this.awaitingRelocation = false;
     }
 
     /**

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "name": "ruins_weathered_cluster",
+  "canvas": [40, 32],
+  "pivot": [20, 32],
+  "palette": {
+    "o": "#14101a",
+    "i": "#1e222e",
+    "c": "#2e3445",
+    "s": "#444d63",
+    "m": "#616d87",
+    "l": "#8391ad",
+    "L": "#a6b4cf",
+    "v": "#244033",
+    "d": "#365d32",
+    "g": "#55803a",
+    "r": "#285f6e",
+    "R": "#3d8699",
+    "C": "#5fb2c4",
+    "K": "#291e18",
+    "k": "#4a392c"
+  },
+  "frames": [
+    {
+      "name": "ruins_weathered_cluster",
+      "duration_ms": 100,
+      "rows": [
+        "........................................",
+        "........................................",
+        "........................................",
+        ".......ooooooooooo......................",
+        "......oLLllmmmmmooooo...................",
+        ".....oLLllmmmmssssccco..................",
+        ".....oLlmmmsmsmsmsscio..................",
+        "....ooLlmmscccccccscio..................",
+        "...ogdlmmscCRrrRCcsciooooo..............",
+        "...ovdvmmsccccccccscioLLllooo...........",
+        "....ooimmmmmmmmmssscioLLllmmmoo.........",
+        ".....olmmssmsmmmssciooLlmmmsscio........",
+        ".....olmmssmsmmssscioolmmssmsscio.......",
+        ".....oicccccccccsciooolmmssmsscio.......",
+        "....oLLlmmssmsmmsciooLLlmmssmsscio......",
+        "...oLLlmmsmsmsmvgvcooLlmmsmsmvgvco......",
+        "...oLlmmssmsmsvdgdvooLlmmsmsvdgdvo......",
+        "...oLlmmsmsmsmvvvscooLlmmssmsmvvvo......",
+        "...oicccccccccccsciooiccccccccccioo.....",
+        "..ooLlllmmmmsssssciooLLlllmmmmssccio....",
+        "..oLLllmmmmssssssccioLLllmmmsssssccio...",
+        "..oLlmmssmsmmssssciooLlmmssvdgvssccio...",
+        "..oLlmmssmsmmssssciooLlmmssvddvssccio...",
+        "..oicccccccccccccciioicccccmvvvccciio...",
+        "..oLLLLlmmmmssssscccollllmmmsssccciio...",
+        "..oLLllmmmsvdgvsscccolllmmssssscciiio...",
+        "..olmmsssssvddvsscccolmmsssssscciiiio...",
+        "..oicccccccmvvvccciioiccccccccciiiiio...",
+        "..oKKKKKKccccccckKKKoKKKKcccccccciiio...",
+        "...ooooooKKKKKKKKKooooooKKKKKKKKKooo....",
+        ".........ooooooooo......ooooooooo.......",
+        "........................................"
+      ]
+    }
+  ]
+}

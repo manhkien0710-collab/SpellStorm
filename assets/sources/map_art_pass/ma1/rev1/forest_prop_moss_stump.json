@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "name": "forest_moss_stump",
+  "canvas": [24, 24],
+  "pivot": [12, 24],
+  "palette": {
+    "o": "#14101a",
+    "D": "#132920",
+    "d": "#193827",
+    "m": "#244d33",
+    "l": "#33683f",
+    "L": "#47864a",
+    "h": "#67a658",
+    "K": "#261614",
+    "k": "#382219",
+    "w": "#523525",
+    "u": "#734b32",
+    "U": "#966645",
+    "r": "#b58357",
+    "f": "#b87a3d",
+    "F": "#dfa55d"
+  },
+  "frames": [
+    {
+      "name": "forest_moss_stump",
+      "duration_ms": 100,
+      "rows": [
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        ".......oooooooooo.......",
+        ".....ooUUUUuurrrroo.....",
+        "....oUUruukkwkUurruo....",
+        "...oLhrruwkkwkwwurruo...",
+        "...oLlrruukkwwkkuwkko...",
+        "..oLhmLuuuwrrrrrwwkkoo..",
+        "..oLlmLluukkkkkkkwkko...",
+        "..ollmLlwUuuwkUukwkoo...",
+        "..odmmLmwUUuwkUukFFfo...",
+        "...omlmwwUuwkkwkofFfo...",
+        "...odmmuwUuwkkkkooooo...",
+        "....oLmwUuwkUukFfo......",
+        "...ooLmUUuwkUukfko......",
+        "..oLlmUUuwkkwkkkoo......",
+        ".oLhmUUuwkkwwkkkkko.....",
+        "oLlmUUuwkoowuwkkmmko....",
+        "ommUuwkkoo.oUukmLmmko...",
+        "odwukooo...oUwkodmmko...",
+        ".oooo.......oo...ooo....",
+        "........................"
+      ]
+    }
+  ]
+}

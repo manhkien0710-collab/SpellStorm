@@ -38,6 +38,22 @@ public interface ChunkManager extends FloatingOriginAware {
     }
 
     /**
+     * Non-loading lookup for a validated persisted tile override at chunk {@code (cx, cy)} and
+     * local tile {@code (lx, ly)}, returning {@code null} when no valid delta override exists.
+     */
+    default TileType peekStoredTileOverride(int cx, int cy, int lx, int ly) {
+        return null;
+    }
+
+    /**
+     * Non-loading revision token for persisted stored-delta border tile mutations along edge
+     * {@code edgeDir} ({@link Chunk#EDGE_N}..{@link Chunk#EDGE_W}) of chunk {@code (cx, cy)}.
+     */
+    default long peekStoredDeltaBorderVersion(int cx, int cy, int edgeDir) {
+        return 0L;
+    }
+
+    /**
      * Fast retrieval by 64-bit packed chunk key.
      */
     Chunk getChunk(long chunkKey);
@@ -146,6 +162,22 @@ public interface ChunkManager extends FloatingOriginAware {
 
     default int getDeltaCount() {
         return 0;
+    }
+
+    /**
+     * Returns an immutable sorted list of frozen copies of all non-empty deltas in session storage.
+     */
+    default java.util.List<ChunkDelta> exportDeltaSnapshots() {
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * Atomically validates, stages, and publishes a full {@link WorldSaveSnapshot} onto session storage
+     * and any resident chunks without generating unloaded chunks or partially mutating live state on error.
+     */
+    default WorldSaveResult importDeltaSnapshots(WorldSaveSnapshot snapshot) {
+        return WorldSaveResult.failure(WorldSaveResult.Status.UNSUPPORTED_WORLD_MODE, null,
+                "Delta snapshot import unsupported");
     }
 
     /**

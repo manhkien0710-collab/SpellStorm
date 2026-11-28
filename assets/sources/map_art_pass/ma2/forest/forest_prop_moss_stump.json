@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "name": "forest_moss_stump",
+  "canvas": [
+    32,
+    32
+  ],
+  "pivot": [
+    16,
+    32
+  ],
+  "palette": {
+    "o": "#14101a",
+    "i": "#18262e",
+    "v": "#1f3834",
+    "D": "#284d35",
+    "d": "#366638",
+    "m": "#4f803c",
+    "l": "#6ea145",
+    "L": "#91bd4f",
+    "h": "#b3d665",
+    "K": "#291a16",
+    "k": "#3f2922",
+    "b": "#593b2f",
+    "w": "#78513e",
+    "u": "#96694f",
+    "U": "#b58565",
+    "f": "#9e7d52",
+    "F": "#cfb07c",
+    "c": "#ebd4a4"
+  },
+  "frames": [
+    {
+      "name": "forest_moss_stump",
+      "duration_ms": 100,
+      "rows": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "...........ooooo...oooo.........",
+        "..........oUuKKwo.okkKKo........",
+        ".........ouUuKKKoowikKKo........",
+        ".........oUuuKKKbwhLhKKo........",
+        ".........oUuuKKKKhLLlmKo........",
+        ".........oUuuKKKKLllmmdo........",
+        ".........oUuuUwwbllmmdDo........",
+        "........occcUuwuhLlmmdDo........",
+        ".......ocFFFfuwuLllmdvKo........",
+        ".......oofffUuwuwlmmDKKo........",
+        "......occccuUuwuwmmdkKKo........",
+        "......oFFFFfuuuwwbdDkKKo........",
+        ".......offfUuuuwwbwkkKKo........",
+        "........oouccuuwwbwwkkKo........",
+        "........oucFFfuwwbwwwwKKo.oo....",
+        "....o...ouuwbkwwbwwuuwwKooLho...",
+        "...oho.ouuwbkuwbkuuuuuwbKLlmo...",
+        "..ohLo.ouhLlkuwbkuuuuulLbDdvo...",
+        "...omloouLmmkuwkkuuwuumdwooo....",
+        "...odDvuwbdDuwbkwwuuwuuuuwo.....",
+        "....ooowbkkuuwkkwwuuwkuuuubo....",
+        ".....owbkkooubkoooouuboouuwko...",
+        "....oubkko.owbko..ouuwo.ouuwo...",
+        "....owkko.oubko....ouuko.ouubo..",
+        "....owoo..oubko....ouubo..oubo..",
+        ".....o....oubo......oubo...oo...",
+        "...........oo........oo........."
+      ]
+    }
+  ]
+}

@@ -34,6 +34,11 @@ public class EnemySpawner {
     public static final int DEFAULT_BASE_MAX_ENEMIES = 20;
     public static final int DEFAULT_MAX_ENEMIES_CAP = 36;
     public static final float DEFAULT_SCALING_DURATION = 120.0f; // 2 min (supports 900.0f / 15 min)
+    public static final float CAMERA_OFFSCREEN_PADDING_PX = 24.0f;
+    public static final float BOSS_FAILED_SPAWN_RETRY_SECONDS = 3.0f;
+    public static final float INFINITE_LEASH_MIN_PX = 1800.0f;
+    public static final float INFINITE_LEASH_BUFFER_PX = 384.0f;
+    public static final float INFINITE_SPAWN_LEASH_MARGIN_PX = 128.0f;
 
     private final TileMap tileMap;
     private final WorldGrid worldGrid;
@@ -55,6 +60,7 @@ public class EnemySpawner {
     private int baseMaxEnemies = DEFAULT_BASE_MAX_ENEMIES;
     private int maxEnemiesCap = DEFAULT_MAX_ENEMIES_CAP;
     private int maxEnemies = DEFAULT_BASE_MAX_ENEMIES;
+    private float lastMaxSpawnFromPlayer = 0.0f;
 
     // =========================================================================
     // Constructors
@@ -308,114 +314,324 @@ public class EnemySpawner {
         return bounds != null && bounds.contains(x, y);
     }
 
+    public float getLastMaxSpawnFromPlayer() {
+        return lastMaxSpawnFromPlayer;
+    }
+
     /**
-     * Generates a valid arena position at least minDistance away from playerPos,
-     * verifying traversability (free of water and solid obstacles).
+     * Estimates the effective outer spawn radius from playerPos for current camera/config state,
+     * used by InfiniteWorld enemy leashing so fresh off-screen spawns are never immediately culled.
+     * Recomputes dynamically from current zoom and camera offset without latching a high-water mark.
      */
-    public Vector2D generateSpawnPosition(Vector2D playerPos, float minDistance, float entityRadius) {
-        Vector2D pPos = (playerPos != null) ? playerPos : new Vector2D(2048.0f, 2048.0f);
-
-        // Phase 1: Engagement ring placement
-        float minSpawnDist;
-        float maxSpawnDist;
-        int ringAttempts;
-        if (balanceConfig != null) {
-            minSpawnDist = balanceConfig.getMinSpawnDistance();
-            maxSpawnDist = balanceConfig.getMaxSpawnDistance();
-            ringAttempts = 64;
-        } else {
-            minSpawnDist = computeMinSpawnDistance(minDistance);
-            maxSpawnDist = minSpawnDist + 350.0f;
-            ringAttempts = 32;
+    public float computeEffectiveMaxSpawnFromPlayer(Vector2D playerPos) {
+        float cfgMax = (balanceConfig != null) ? balanceConfig.getMaxSpawnDistance() : 800.0f;
+        if (camera == null) {
+            return cfgMax;
         }
+        Rectangle vis = camera.getVisibleBounds();
+        float maxPad = BossEnemy.BOSS_RADIUS + CAMERA_OFFSCREEN_PADDING_PX;
+        float halfDiagOut = (float) Math.hypot(vis.width * 0.5f + maxPad, vis.height * 0.5f + maxPad);
+        float camOffset = (playerPos != null) ? camera.getCenter().dist(playerPos) : 0.0f;
+        float cfgSpan = (balanceConfig != null)
+                ? Math.max(0.0f, balanceConfig.getMaxSpawnDistance() - balanceConfig.getMinSpawnDistance())
+                : 350.0f;
+        float ringSpan = Math.max(140.0f, cfgSpan);
+        return Math.max(cfgMax, camOffset + halfDiagOut + ringSpan);
+    }
 
-        for (int attempt = 0; attempt < ringAttempts; attempt++) {
-            float angle = rng.nextFloat() * MathUtils.TWO_PI;
-            float dist = minSpawnDist + rng.nextFloat() * (maxSpawnDist - minSpawnDist);
-            float cx = pPos.x + (float) Math.cos(angle) * dist;
-            float cy = pPos.y + (float) Math.sin(angle) * dist;
+    /**
+     * Computes the settled outer spawn radius assuming zero camera lag (camOffset == 0).
+     */
+    public float computeSettledMaxSpawnFromPlayer() {
+        return computeEffectiveMaxSpawnFromPlayer(null);
+    }
 
-            if (isLocationValid(cx, cy, entityRadius)) {
-                return new Vector2D(cx, cy);
+    /**
+     * Single source of truth for the dynamic InfiniteWorld enemy leash radius.
+     */
+    public float computeInfiniteLeashRadius(Vector2D playerPos) {
+        return Math.max(INFINITE_LEASH_MIN_PX,
+                computeEffectiveMaxSpawnFromPlayer(playerPos) + INFINITE_LEASH_BUFFER_PX);
+    }
+
+    /**
+     * Settled leash radius once camera lag finishes converging on a stationary player.
+     */
+    public float computeSettledInfiniteLeashRadius() {
+        return Math.max(INFINITE_LEASH_MIN_PX,
+                computeSettledMaxSpawnFromPlayer() + INFINITE_LEASH_BUFFER_PX);
+    }
+
+    /**
+     * Maximum distance from playerPos allowed for any accepted unbounded spawn or Boss relocation.
+     * Enforces an interior margin below settled leash so freshly placed enemies never die to leash
+     * when the player stands still and camera lag settles.
+     */
+    public float computeMaxAcceptedUnboundedSpawnDistance() {
+        return Math.max(0.0f, computeSettledInfiniteLeashRadius() - INFINITE_SPAWN_LEASH_MARGIN_PX);
+    }
+
+    private boolean isSpawnCandidateValid(float x, float y, Vector2D playerPos, float minPlayerDistSq,
+                                          float maxPlayerDistSq, float entityRadius, boolean boundedWorld,
+                                          float minX, float maxX, float minY, float maxY) {
+        if (boundedWorld && (x < minX || x > maxX || y < minY || y > maxY)) {
+            return false;
+        }
+        float dx = x - playerPos.x;
+        float dy = y - playerPos.y;
+        float distSq = dx * dx + dy * dy;
+        if (distSq < minPlayerDistSq || distSq > maxPlayerDistSq) {
+            return false;
+        }
+        if (camera != null && camera.isVisible(x, y, entityRadius + CAMERA_OFFSCREEN_PADDING_PX)) {
+            return false;
+        }
+        return worldGrid == null ? (bounds != null && bounds.contains(x, y)) : isLocationValid(x, y, entityRadius);
+    }
+
+    private float computeRayMinRadiusFromCamera(Vector2D origin, float dirX, float dirY,
+                                                Vector2D playerPos, float minPlayerDist,
+                                                float halfViewW, float halfViewH, float expandedRadius) {
+        float extX = halfViewW + expandedRadius;
+        float extY = halfViewH + expandedRadius;
+        float tx = Math.abs(dirX) > 1e-5f ? (extX / Math.abs(dirX)) : Float.MAX_VALUE;
+        float ty = Math.abs(dirY) > 1e-5f ? (extY / Math.abs(dirY)) : Float.MAX_VALUE;
+        float exitDist = Math.min(tx, ty) + 4.0f;
+
+        if (minPlayerDist <= 0.0f) {
+            return exitDist;
+        }
+        float vx = origin.x - playerPos.x;
+        float vy = origin.y - playerPos.y;
+        float b = vx * dirX + vy * dirY;
+        float c = (vx * vx + vy * vy) - (minPlayerDist * minPlayerDist);
+        float disc = b * b - c;
+        if (disc > 0.0f) {
+            float rPlayer = -b + (float) Math.sqrt(disc);
+            if (rPlayer > exitDist) {
+                return rPlayer + 2.0f;
             }
         }
+        return exitDist;
+    }
 
-        // Phase 2: Bounded arena random sampling, or local unbounded sampling around player
+    /**
+     * Generates a valid arena position outside the camera viewport (when attached) and at least
+     * minDistance away from playerPos, verifying traversability and arena bounds. Returns null if
+     * no valid position exists (fail-closed, never returns an unvalidated coordinate).
+     */
+    public Vector2D generateSpawnPosition(Vector2D playerPos, float minDistance, float entityRadius) {
+        return generateSpawnPosition(playerPos, minDistance, entityRadius, null);
+    }
+
+    public Vector2D generateSpawnPosition(Vector2D playerPos, float minDistance, float entityRadius,
+                                          Vector2D preferredDirection) {
+        Vector2D pPos = (playerPos != null) ? playerPos : new Vector2D(2048.0f, 2048.0f);
+
         boolean boundedWorld = bounds != null || (worldGrid != null && worldGrid.isBounded());
-        Rectangle b;
+        Rectangle arenaRect = null;
         if (boundedWorld) {
-            b = (bounds != null) ? bounds
+            arenaRect = (bounds != null) ? bounds
                     : (worldGrid.getWorldBounds() != null ? worldGrid.getWorldBounds() : new Rectangle(0, 0, 4096, 4096));
-        } else {
-            float localHalfExtent = Math.max(1200.0f, maxSpawnDist + 250.0f);
-            b = new Rectangle(pPos.x - localHalfExtent, pPos.y - localHalfExtent,
-                    localHalfExtent * 2.0f, localHalfExtent * 2.0f);
         }
 
         float margin = boundedWorld ? Math.max(45.0f, entityRadius + 10.0f) : 0.0f;
-        float minX = b.x + margin;
-        float maxX = b.x + b.width - margin;
-        float minY = b.y + margin;
-        float maxY = b.y + b.height - margin;
-        float effectiveMinDist = (balanceConfig != null) ? balanceConfig.getMinSpawnDistance() : minDistance;
-        float minSq = effectiveMinDist * effectiveMinDist;
+        float minX = boundedWorld ? (arenaRect.x + margin) : -Float.MAX_VALUE;
+        float maxX = boundedWorld ? (arenaRect.x + arenaRect.width - margin) : Float.MAX_VALUE;
+        float minY = boundedWorld ? (arenaRect.y + margin) : -Float.MAX_VALUE;
+        float maxY = boundedWorld ? (arenaRect.y + arenaRect.height - margin) : Float.MAX_VALUE;
+        if (boundedWorld && (minX > maxX || minY > maxY)) {
+            return null;
+        }
 
-        for (int attempt = 0; attempt < 24; attempt++) {
-            float x = minX + rng.nextFloat() * Math.max(0.0f, maxX - minX);
-            float y = minY + rng.nextFloat() * Math.max(0.0f, maxY - minY);
-            float dx = x - pPos.x;
-            float dy = y - pPos.y;
+        float expandedRadius = entityRadius + CAMERA_OFFSCREEN_PADDING_PX;
+        if (camera != null && boundedWorld) {
+            if (camera.isVisible(minX, minY, expandedRadius)
+                    && camera.isVisible(maxX, minY, expandedRadius)
+                    && camera.isVisible(minX, maxY, expandedRadius)
+                    && camera.isVisible(maxX, maxY, expandedRadius)) {
+                return null;
+            }
+        }
 
-            if ((dx * dx + dy * dy) >= minSq) {
-                if (worldGrid == null || isLocationValid(x, y, entityRadius)) {
-                    return new Vector2D(x, y);
+        float baseMinDist = (balanceConfig != null) ? balanceConfig.getMinSpawnDistance() : minDistance;
+        float effectiveMinPlayerDist = (balanceConfig != null)
+                ? ((camera != null) ? Math.max(baseMinDist, minDistance) : baseMinDist)
+                : computeMinSpawnDistance(minDistance);
+        float minPlayerDistSq = effectiveMinPlayerDist * effectiveMinPlayerDist;
+
+        float maxAcceptedPlayerDist = boundedWorld ? Float.POSITIVE_INFINITY : computeMaxAcceptedUnboundedSpawnDistance();
+        float maxPlayerDistSq = boundedWorld ? Float.POSITIVE_INFINITY : (maxAcceptedPlayerDist * maxAcceptedPlayerDist);
+        if (!boundedWorld && effectiveMinPlayerDist > maxAcceptedPlayerDist) {
+            return null;
+        }
+
+        float cfgSpan = (balanceConfig != null)
+                ? Math.max(0.0f, balanceConfig.getMaxSpawnDistance() - balanceConfig.getMinSpawnDistance())
+                : 350.0f;
+        float ringSpan = (camera != null) ? Math.max(140.0f, cfgSpan) : cfgSpan;
+
+        Vector2D ringOrigin;
+        float halfViewW = 0.0f;
+        float halfViewH = 0.0f;
+        if (camera != null) {
+            Rectangle vis = camera.getVisibleBounds();
+            ringOrigin = new Vector2D(vis.x + vis.width * 0.5f, vis.y + vis.height * 0.5f);
+            halfViewW = vis.width * 0.5f;
+            halfViewH = vis.height * 0.5f;
+        } else {
+            ringOrigin = pPos;
+        }
+
+        boolean hasPref = preferredDirection != null && preferredDirection.len2() > 1e-4f;
+        float prefAngle = hasPref ? preferredDirection.angleRad() : 0.0f;
+
+        // Phase 1a (optional): directional cone bias when caller supplies preferredDirection (e.g. Boss ahead)
+        if (hasPref) {
+            float[] coneSpreads = {0.52f, 1.05f, 1.57f}; // ~30, ~60, ~90 degrees
+            for (int attempt = 0; attempt < 24; attempt++) {
+                float spread = coneSpreads[attempt / 8];
+                float angle = prefAngle + (rng.nextFloat() * 2.0f - 1.0f) * spread;
+                float dirX = (float) Math.cos(angle);
+                float dirY = (float) Math.sin(angle);
+                float rStart = (camera != null)
+                        ? computeRayMinRadiusFromCamera(ringOrigin, dirX, dirY, pPos, effectiveMinPlayerDist, halfViewW, halfViewH, expandedRadius)
+                        : effectiveMinPlayerDist;
+                float dist = rStart + rng.nextFloat() * ringSpan;
+                float cx = ringOrigin.x + dirX * dist;
+                float cy = ringOrigin.y + dirY * dist;
+                if (isSpawnCandidateValid(cx, cy, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, boundedWorld, minX, maxX, minY, maxY)) {
+                    Vector2D res = new Vector2D(cx, cy);
+                    lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                    return res;
                 }
             }
         }
 
-        // Phase 3: Deterministic opposite-quadrant fallback
-        Vector2D fallbackPos;
+        // Phase 1b: Dynamic camera-aware engagement ring placement
+        int ringAttempts = (balanceConfig != null || camera != null) ? 64 : 32;
+        for (int attempt = 0; attempt < ringAttempts; attempt++) {
+            float angle = rng.nextFloat() * MathUtils.TWO_PI;
+            float dirX = (float) Math.cos(angle);
+            float dirY = (float) Math.sin(angle);
+            float rStart = (camera != null)
+                    ? computeRayMinRadiusFromCamera(ringOrigin, dirX, dirY, pPos, effectiveMinPlayerDist, halfViewW, halfViewH, expandedRadius)
+                    : effectiveMinPlayerDist;
+            float dist = rStart + rng.nextFloat() * ringSpan;
+            float cx = ringOrigin.x + dirX * dist;
+            float cy = ringOrigin.y + dirY * dist;
+
+            if (isSpawnCandidateValid(cx, cy, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, boundedWorld, minX, maxX, minY, maxY)) {
+                Vector2D res = new Vector2D(cx, cy);
+                lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                return res;
+            }
+        }
+
+        // Phase 2: Bounded arena random sampling, or circular envelope annulus sampling for unbounded worlds
         if (boundedWorld) {
-            Vector2D center = new Vector2D(b.x + b.width * 0.5f, b.y + b.height * 0.5f);
+            for (int attempt = 0; attempt < 64; attempt++) {
+                float x = minX + rng.nextFloat() * Math.max(0.0f, maxX - minX);
+                float y = minY + rng.nextFloat() * Math.max(0.0f, maxY - minY);
+                if (isSpawnCandidateValid(x, y, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, true, minX, maxX, minY, maxY)) {
+                    Vector2D res = new Vector2D(x, y);
+                    lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                    return res;
+                }
+            }
+        } else {
+            float rMinSq = effectiveMinPlayerDist * effectiveMinPlayerDist;
+            float rMaxSq = maxAcceptedPlayerDist * maxAcceptedPlayerDist;
+            for (int attempt = 0; attempt < 48; attempt++) {
+                float angle = rng.nextFloat() * MathUtils.TWO_PI;
+                float radius = (float) Math.sqrt(rMinSq + rng.nextFloat() * Math.max(0.0f, rMaxSq - rMinSq));
+                float x = pPos.x + (float) Math.cos(angle) * radius;
+                float y = pPos.y + (float) Math.sin(angle) * radius;
+                if (isSpawnCandidateValid(x, y, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, false, minX, maxX, minY, maxY)) {
+                    Vector2D res = new Vector2D(x, y);
+                    lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                    return res;
+                }
+            }
+        }
+
+        // Phase 3: Deterministic validated search (never returns an invalid/visible/out-of-envelope fallback)
+        if (boundedWorld) {
+            Vector2D center = new Vector2D(arenaRect.x + arenaRect.width * 0.5f, arenaRect.y + arenaRect.height * 0.5f);
             Vector2D offset = Vector2D.sub(center, pPos);
             if (offset.len2() < 1e-4f) {
                 offset = new Vector2D(1.0f, 0.0f);
             }
-            Vector2D dir = offset.nor();
-            fallbackPos = center.cpy().mulAdd(dir, Math.min(b.width, b.height) * 0.35f);
-            fallbackPos.x = MathUtils.clamp(fallbackPos.x, minX, maxX);
-            fallbackPos.y = MathUtils.clamp(fallbackPos.y, minY, maxY);
-        } else {
-            float fallbackAngle = rng.nextFloat() * MathUtils.TWO_PI;
-            fallbackPos = new Vector2D(
-                    pPos.x + (float) Math.cos(fallbackAngle) * minSpawnDist,
-                    pPos.y + (float) Math.sin(fallbackAngle) * minSpawnDist);
-        }
-
-        if (worldGrid != null && !worldGrid.isTraversable(fallbackPos.x, fallbackPos.y, entityRadius)) {
-            // Search radially outward (8-spoke radial spiral)
-            float maxSearchRadius = boundedWorld ? 320.0f : 640.0f;
-            for (float r = 32.0f; r <= maxSearchRadius; r += 32.0f) {
+            Vector2D oppAnchor = center.cpy().mulAdd(offset.nor(), Math.min(arenaRect.width, arenaRect.height) * 0.35f);
+            oppAnchor.x = MathUtils.clamp(oppAnchor.x, minX, maxX);
+            oppAnchor.y = MathUtils.clamp(oppAnchor.y, minY, maxY);
+            if (isSpawnCandidateValid(oppAnchor.x, oppAnchor.y, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, true, minX, maxX, minY, maxY)) {
+                lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, oppAnchor.dist(pPos));
+                return oppAnchor;
+            }
+            for (float r = 32.0f; r <= 320.0f; r += 32.0f) {
                 for (int a = 0; a < 8; a++) {
                     float ang = a * (MathUtils.TWO_PI / 8.0f);
-                    float px = fallbackPos.x + (float) Math.cos(ang) * r;
-                    float py = fallbackPos.y + (float) Math.sin(ang) * r;
-                    if (boundedWorld) {
-                        px = MathUtils.clamp(px, minX, maxX);
-                        py = MathUtils.clamp(py, minY, maxY);
+                    float px = MathUtils.clamp(oppAnchor.x + (float) Math.cos(ang) * r, minX, maxX);
+                    float py = MathUtils.clamp(oppAnchor.y + (float) Math.sin(ang) * r, minY, maxY);
+                    if (isSpawnCandidateValid(px, py, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, true, minX, maxX, minY, maxY)) {
+                        Vector2D res = new Vector2D(px, py);
+                        lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                        return res;
                     }
-                    if (worldGrid.isTraversable(px, py, entityRadius)) {
-                        return new Vector2D(px, py);
+                }
+            }
+            // Coarse validated arena sweep so valid pockets (e.g. clamped edge corner) are found reliably
+            float step = 96.0f;
+            for (float y = minY; y <= maxY; y += step) {
+                for (float x = minX; x <= maxX; x += step) {
+                    if (isSpawnCandidateValid(x, y, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, true, minX, maxX, minY, maxY)) {
+                        Vector2D res = new Vector2D(x, y);
+                        lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                        return res;
                     }
+                }
+            }
+        } else {
+            int spokes = 32;
+            float baseAngle = hasPref ? prefAngle : 0.0f;
+            float camShift = (camera != null) ? ringOrigin.dist(pPos) : 0.0f;
+            float maxOriginRayDist = maxAcceptedPlayerDist + camShift;
+            for (int band = 0; band < 32; band++) {
+                float extraR = band * 64.0f;
+                boolean anySpokeWithinEnvelope = false;
+                for (int s = 0; s < spokes; s++) {
+                    int offsetIdx = (s == 0) ? 0 : ((s % 2 == 1) ? ((s + 1) / 2) : -(s / 2));
+                    float ang = baseAngle + offsetIdx * (MathUtils.TWO_PI / spokes);
+                    float dirX = (float) Math.cos(ang);
+                    float dirY = (float) Math.sin(ang);
+                    float rStart = (camera != null)
+                            ? computeRayMinRadiusFromCamera(ringOrigin, dirX, dirY, pPos, effectiveMinPlayerDist, halfViewW, halfViewH, expandedRadius)
+                            : effectiveMinPlayerDist;
+                    float dist = rStart + extraR + 16.0f;
+                    if (dist > maxOriginRayDist) {
+                        continue;
+                    }
+                    anySpokeWithinEnvelope = true;
+                    float px = ringOrigin.x + dirX * dist;
+                    float py = ringOrigin.y + dirY * dist;
+                    if (isSpawnCandidateValid(px, py, pPos, minPlayerDistSq, maxPlayerDistSq, entityRadius, false, minX, maxX, minY, maxY)) {
+                        Vector2D res = new Vector2D(px, py);
+                        lastMaxSpawnFromPlayer = Math.max(lastMaxSpawnFromPlayer, res.dist(pPos));
+                        return res;
+                    }
+                }
+                if (!anySpokeWithinEnvelope) {
+                    break;
                 }
             }
         }
 
-        return fallbackPos;
+        return null;
     }
 
     public Vector2D generateSpawnPosition(Vector2D playerPos) {
-        return generateSpawnPosition(playerPos, 220.0f, 16.0f);
+        return generateSpawnPosition(playerPos, 220.0f, 16.0f, null);
     }
 
     // =========================================================================
@@ -454,7 +670,11 @@ public class EnemySpawner {
         }
 
         float entityRadius = chosenType.getDefaultRadius();
-        Vector2D spawnPos = generateSpawnPosition(playerPos, 220.0f, entityRadius);
+        float minDist = (chosenType == EnemyType.BOSS) ? 350.0f : 220.0f;
+        Vector2D spawnPos = generateSpawnPosition(playerPos, minDist, entityRadius);
+        if (spawnPos == null) {
+            return null;
+        }
 
         Enemy enemy;
         switch (chosenType) {
@@ -488,8 +708,11 @@ public class EnemySpawner {
      * @return newly instantiated BossEnemy
      */
     public Enemy spawnBoss(Vector2D playerPos) {
-        float minDist = (balanceConfig != null) ? balanceConfig.getMinSpawnDistance() : 350.0f;
+        float minDist = (balanceConfig != null) ? Math.max(350.0f, balanceConfig.getMinSpawnDistance()) : 350.0f;
         Vector2D spawnPos = generateSpawnPosition(playerPos, minDist, BossEnemy.BOSS_RADIUS);
+        if (spawnPos == null) {
+            return null;
+        }
         BossEnemy boss = new BossEnemy(spawnPos);
         if (balanceConfig != null) {
             balanceConfig.applyToEnemy(boss);
@@ -559,8 +782,13 @@ public class EnemySpawner {
                 }
             }
             if (!bossPresent) {
-                activeEnemies.add(spawnBoss(playerPos));
-                bossSpawnTimer = 90.0f; // Next boss wave in 90 seconds
+                Enemy boss = spawnBoss(playerPos);
+                if (boss != null) {
+                    activeEnemies.add(boss);
+                    bossSpawnTimer = 90.0f; // Next boss wave in 90 seconds
+                } else {
+                    bossSpawnTimer = BOSS_FAILED_SPAWN_RETRY_SECONDS; // Fail-closed retry in 3.0s
+                }
             } else {
                 bossSpawnTimer = 10.0f; // Retry check in 10s if previous boss is still fighting
             }
@@ -571,6 +799,7 @@ public class EnemySpawner {
         elapsedTime = 0.0f;
         bossSpawnTimer = 60.0f;
         initialWaveSpawned = false;
+        lastMaxSpawnFromPlayer = 0.0f;
         if (balanceConfig != null) {
             spawnTimer = balanceConfig.getInitialSpawnDelay();
             baseInterval = balanceConfig.getBaseSpawnInterval();

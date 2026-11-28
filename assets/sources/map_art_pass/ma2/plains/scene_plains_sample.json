@@ -1,0 +1,240 @@
+{
+  "tile_size": 32,
+  "size": [
+    12,
+    8
+  ],
+  "tilesets": [
+    "plains_ground.json",
+    "plains_motif_3x3.json",
+    "plains_transitions.json",
+    "plains_prop_meadow_shrub.json",
+    "plains_prop_tall_grass_tuft.json",
+    "plains_prop_wildflower_patch.json",
+    "plains_prop_field_stone.json",
+    "../../ma1/ref_actors/wizard_idle_frame0.png",
+    "../../ma1/ref_actors/melee_fiend.png",
+    "../../ma1/ref_actors/spell_fire.png",
+    "../../ma1/ref_actors/spell_ice.png"
+  ],
+  "layers": [
+    {
+      "name": "ground",
+      "rows": [
+        "123GBVGVB123",
+        "456RLLLLR456",
+        "789LLLLLL789",
+        "BVGLLLLLLGVB",
+        "GBGLLLLLL123",
+        "123LLLLGG456",
+        "456GGVRBG789",
+        "789VGGBVGGVG"
+      ],
+      "legend": {
+        "G": "plains_ground_base",
+        "V": "plains_ground_var_wildflowers",
+        "R": "plains_ground_var_clover_tussock",
+        "B": "plains_ground_base",
+        "L": "plains_trail_fill",
+        "1": "plains_motif_r0c0",
+        "2": "plains_motif_r0c1",
+        "3": "plains_motif_r0c2",
+        "4": "plains_motif_r1c0",
+        "5": "plains_motif_r1c1",
+        "6": "plains_motif_r1c2",
+        "7": "plains_motif_r2c0",
+        "8": "plains_motif_r2c1",
+        "9": "plains_motif_r2c2"
+      }
+    },
+    {
+      "name": "transitions",
+      "rows": [
+        "............",
+        "....ZNNY....",
+        "...Zi..jY...",
+        "...W....E...",
+        "...W..lSQ...",
+        "...XSSQ.....",
+        "............",
+        "............"
+      ],
+      "legend": {
+        "N": "plains_over_trail_edge_n",
+        "S": "plains_over_trail_edge_s",
+        "W": "plains_over_trail_edge_w",
+        "E": "plains_over_trail_edge_e",
+        "Z": "plains_over_trail_corner_nw",
+        "Y": "plains_over_trail_corner_ne",
+        "X": "plains_over_trail_corner_sw",
+        "Q": "plains_over_trail_corner_se",
+        "i": "plains_over_trail_inner_nw",
+        "j": "plains_over_trail_inner_ne",
+        "k": "plains_over_trail_inner_sw",
+        "l": "plains_over_trail_inner_se"
+      }
+    }
+  ],
+  "objects": [
+    {
+      "sprite": "plains_meadow_shrub",
+      "tile": [
+        2,
+        2
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_meadow_shrub",
+      "tile": [
+        9,
+        2
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_field_stone",
+      "tile": [
+        1,
+        6
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_field_stone",
+      "tile": [
+        9,
+        5
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_tall_grass_tuft",
+      "tile": [
+        3,
+        5
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_tall_grass_tuft",
+      "tile": [
+        10,
+        4
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_tall_grass_tuft",
+      "tile": [
+        8,
+        1
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_wildflower_patch",
+      "tile": [
+        3,
+        6
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_wildflower_patch",
+      "tile": [
+        10,
+        6
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "plains_wildflower_patch",
+      "tile": [
+        2,
+        4
+      ],
+      "shadow": true,
+      "seat": -2
+    },
+    {
+      "sprite": "wizard_idle_frame0",
+      "tile": [
+        5,
+        3
+      ],
+      "shadow": true,
+      "seat": -3
+    },
+    {
+      "sprite": "melee_fiend",
+      "tile": [
+        7,
+        3
+      ],
+      "shadow": true,
+      "seat": -3,
+      "flip": "x"
+    },
+    {
+      "sprite": "spell_fire",
+      "at": [
+        196,
+        102
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "spell_ice",
+      "at": [
+        132,
+        110
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "wizard_idle_frame0",
+      "tile": [
+        6,
+        7
+      ],
+      "shadow": true,
+      "seat": -3
+    },
+    {
+      "sprite": "melee_fiend",
+      "tile": [
+        8,
+        7
+      ],
+      "shadow": true,
+      "seat": -3,
+      "flip": "x"
+    },
+    {
+      "sprite": "spell_fire",
+      "at": [
+        228,
+        228
+      ],
+      "z": 10
+    },
+    {
+      "sprite": "spell_ice",
+      "at": [
+        164,
+        236
+      ],
+      "z": 10
+    }
+  ]
+}

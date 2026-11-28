@@ -261,19 +261,23 @@ public class TerrainGenerator {
                     DecoType type = selectPropType(biome, typeRoll);
                     long stableId = ChunkSeeder.computeNaturalObstacleId(
                             worldSeed, GENERATION_VERSION, mcx, mcy, type.getId());
-                    obstaclesOut.add(new Obstacle(type, localX, localY, type.isDefaultSolid(), stableId));
+                    obstaclesOut.add(new Obstacle(
+                            type, localX, localY, type.isDefaultSolid(), stableId,
+                            false, BiomePropAppearance.resolve(biome, type, stableId, false)));
                 }
             }
         }
 
         for (int i = 0; i < nearbyLandmarks.size(); i++) {
-            List<AncientRuinsLandmarkPlanner.LandmarkProp> props = nearbyLandmarks.get(i).getProps();
+            AncientRuinsLandmarkPlanner.LandmarkInstance landmark = nearbyLandmarks.get(i);
+            BiomeType landmarkBiome = landmark.getBiome();
+            List<AncientRuinsLandmarkPlanner.LandmarkProp> props = landmark.getProps();
             for (int j = 0; j < props.size(); j++) {
                 AncientRuinsLandmarkPlanner.LandmarkProp prop = props.get(j);
                 if (prop.belongsToChunk(cx, cy)) {
                     landmarkDiverged = true;
                     if (obstaclesOut != null) {
-                        obstaclesOut.add(prop.toLocalObstacle(cx, cy));
+                        obstaclesOut.add(prop.toLocalObstacle(cx, cy, landmarkBiome));
                     }
                 }
             }

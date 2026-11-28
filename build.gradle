@@ -54,6 +54,8 @@ sourceSets {
     main {
         resources {
             srcDirs = ['src/main/resources', 'assets']
+            exclude 'sources/**'
+            exclude 'previews/**'
         }
     }
 }
@@ -99,6 +101,8 @@ task fatJar(type: Jar) {
     }
     from('assets') {
         into('assets')
+        exclude 'sources/**'
+        exclude 'previews/**'
     }
     with jar
 }
