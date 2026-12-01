@@ -24,7 +24,12 @@ import java.util.Objects;
  */
 public class TerrainGenerator {
 
-    public static final int GENERATION_VERSION = 1;
+    public static final int LEGACY_GENERATION_VERSION_1 = 1;
+    /** Legacy v1 constant preserved for compatibility; new runtime sessions must explicitly choose {@link #LATEST_GENERATION_VERSION}. */
+    public static final int GENERATION_VERSION = LEGACY_GENERATION_VERSION_1;
+    public static final int LATEST_GENERATION_VERSION = 2;
+    public static final int SUPPORTED_MIN_GENERATION_VERSION = 1;
+    public static final int SUPPORTED_MAX_GENERATION_VERSION = 2;
 
     public static final float DEFAULT_RIVER_SCALE = 0.005f;
     public static final float DEFAULT_HEIGHT_SCALE = 0.005f;
@@ -34,29 +39,63 @@ public class TerrainGenerator {
 
     public static final int ROAD_PERIOD = 256;       // Arterial road every 8 chunks
     public static final int HIGHWAY_HALF_WIDTH = 2;  // 5-tile wide E-W highway
-    public static final int TRAIL_HALF_WIDTH = 1;    // 3-tile wide N-S trail
+    public static final int TRAIL_HALF_WIDTH = 1;    // 3-tile wide N-S trail (v1)
+    public static final int TRAIL_HALF_WIDTH_V2 = 2; // 5-tile wide N-S trail (v2, 160px)
 
     public static final float MIN_OBSTACLE_SPACING = 44.0f;
     public static final float SAFE_ZONE_RADIUS = 384.0f; // 12-tile spawn clearance
 
     private final long worldSeed;
+    private final int generationVersion;
     private final BiomeClassifier biomeClassifier;
     private final FractalNoise riverNoise;
     private final FractalNoise heightNoise;
 
+    public static boolean isSupportedGenerationVersion(int generationVersion) {
+        return generationVersion >= SUPPORTED_MIN_GENERATION_VERSION
+                && generationVersion <= SUPPORTED_MAX_GENERATION_VERSION;
+    }
+
     public TerrainGenerator(long worldSeed) {
-        this.worldSeed = worldSeed;
-        this.biomeClassifier = new BiomeClassifier(worldSeed);
-        this.riverNoise = new FractalNoise(worldSeed ^ 0x52697665724E6F69L, 2, 0.5f, 2.0f, DEFAULT_RIVER_SCALE);
-        this.heightNoise = new FractalNoise(worldSeed ^ 0x4865696768744E6FL, 2, 0.5f, 2.0f, DEFAULT_HEIGHT_SCALE);
+        this(worldSeed, LEGACY_GENERATION_VERSION_1);
+    }
+
+    public TerrainGenerator(long worldSeed, int generationVersion) {
+        this(worldSeed,
+                generationVersion,
+                new BiomeClassifier(worldSeed),
+                new FractalNoise(worldSeed ^ 0x52697665724E6F69L, 2, 0.5f, 2.0f, DEFAULT_RIVER_SCALE),
+                new FractalNoise(worldSeed ^ 0x4865696768744E6FL, 2, 0.5f, 2.0f, DEFAULT_HEIGHT_SCALE));
     }
 
     public TerrainGenerator(long worldSeed, BiomeClassifier biomeClassifier,
                             FractalNoise riverNoise, FractalNoise heightNoise) {
+        this(worldSeed, LEGACY_GENERATION_VERSION_1, biomeClassifier, riverNoise, heightNoise);
+    }
+
+    public TerrainGenerator(long worldSeed, int generationVersion, BiomeClassifier biomeClassifier,
+                            FractalNoise riverNoise, FractalNoise heightNoise) {
+        if (!isSupportedGenerationVersion(generationVersion)) {
+            throw new IllegalArgumentException("Unsupported terrain generationVersion=" + generationVersion
+                    + " (supported: 1..2)");
+        }
         this.worldSeed = worldSeed;
+        this.generationVersion = generationVersion;
         this.biomeClassifier = Objects.requireNonNull(biomeClassifier, "BiomeClassifier cannot be null");
         this.riverNoise = Objects.requireNonNull(riverNoise, "RiverNoise cannot be null");
         this.heightNoise = Objects.requireNonNull(heightNoise, "HeightNoise cannot be null");
+    }
+
+    public int getGenerationVersion() {
+        return generationVersion;
+    }
+
+    public int getHighwayHalfWidth() {
+        return HIGHWAY_HALF_WIDTH;
+    }
+
+    public int getTrailHalfWidth() {
+        return (generationVersion >= LATEST_GENERATION_VERSION) ? TRAIL_HALF_WIDTH_V2 : TRAIL_HALF_WIDTH;
     }
 
     public long getWorldSeed() {
@@ -74,7 +113,8 @@ public class TerrainGenerator {
 
     public boolean isNorthSouthTrail(int gx, int gy) {
         int xm = Math.floorMod(gx, ROAD_PERIOD);
-        return (xm <= TRAIL_HALF_WIDTH || xm >= ROAD_PERIOD - TRAIL_HALF_WIDTH);
+        int hw = getTrailHalfWidth();
+        return (xm <= hw || xm >= ROAD_PERIOD - hw);
     }
 
     public boolean isRoad(int gx, int gy) {
@@ -156,7 +196,7 @@ public class TerrainGenerator {
         }
         if (chunk instanceof ChunkImpl impl) {
             impl.setProceduralProvenance(
-                    worldSeed, GENERATION_VERSION, AncientRuinsLandmarkPlanner.TEMPLATE_VERSION, landmarkDiverged);
+                    worldSeed, this.generationVersion, AncientRuinsLandmarkPlanner.TEMPLATE_VERSION, landmarkDiverged);
         }
     }
 
@@ -260,7 +300,7 @@ public class TerrainGenerator {
                     float typeRoll = ((seedType >>> 33) & 0x7FFFFFFFL) / (float) 0x7FFFFFFF;
                     DecoType type = selectPropType(biome, typeRoll);
                     long stableId = ChunkSeeder.computeNaturalObstacleId(
-                            worldSeed, GENERATION_VERSION, mcx, mcy, type.getId());
+                            worldSeed, this.generationVersion, mcx, mcy, type.getId());
                     obstaclesOut.add(new Obstacle(
                             type, localX, localY, type.isDefaultSolid(), stableId,
                             false, BiomePropAppearance.resolve(biome, type, stableId, false)));

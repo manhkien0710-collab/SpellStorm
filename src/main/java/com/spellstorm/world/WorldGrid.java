@@ -154,4 +154,41 @@ public interface WorldGrid {
     default long peekStoredDeltaBorderVersion(int cx, int cy, int edgeDir) {
         return 0L;
     }
+
+    /**
+     * Non-loading effective tile lookup in global tile coordinates {@code (gx, gy)}:
+     * loaded resident chunk -> validated stored override -> active procedural generator.
+     * Returns {@code null} when the grid has no procedural or effective non-loading backend.
+     */
+    default TileType peekEffectiveGlobalTile(int gx, int gy) {
+        return null;
+    }
+
+    default boolean supportsArterialBridgeHints() {
+        return false;
+    }
+
+    default int getArterialRoadPeriod() {
+        return TerrainGenerator.ROAD_PERIOD;
+    }
+
+    default int getArterialHighwayHalfWidth() {
+        return TerrainGenerator.HIGHWAY_HALF_WIDTH;
+    }
+
+    default int getArterialTrailHalfWidth() {
+        return TerrainGenerator.TRAIL_HALF_WIDTH;
+    }
+
+    default long getTerrainEditEpoch() {
+        return 0L;
+    }
+
+    default long getOriginShiftX() {
+        return 0L;
+    }
+
+    default long getOriginShiftY() {
+        return 0L;
+    }
 }

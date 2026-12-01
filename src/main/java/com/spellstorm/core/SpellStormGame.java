@@ -169,7 +169,7 @@ public class SpellStormGame extends Game {
             GameScreen gameScreen = new GameScreen(this, session, textureManager, fontManager);
             applyScreenScenarios(gameScreen, this.session, this.config);
             setScreen(gameScreen);
-        } else if (savePreflight != null && !isFiniteConfig(config)) {
+        } else if (!isFiniteConfig(config)) {
             WorldSaveResult initRes = initializeInfiniteWorldSession(config, savePreflight);
             if (!initRes.isSuccess()) {
                 this.worldSaveLoadFailed = true;
@@ -316,6 +316,8 @@ public class SpellStormGame extends Game {
             setupSs054OffscreenZoomScenario(targetSession, cfg);
         } else if (cfg.hasScenario("ss054-sprint-leash")) {
             setupSs054SprintLeashScenario(targetSession);
+        } else if (cfg.hasScenario("ss061-river-bridge-v2")) {
+            setupSs061RiverBridgeV2Scenario(targetSession);
         }
 
         if (cfg.hasInitialZoom()) {
@@ -384,6 +386,7 @@ public class SpellStormGame extends Game {
                 || cfg.hasScenario("f2-world-save-empty-replace")
                 || cfg.hasScenario("ss054-offscreen-zoom")
                 || cfg.hasScenario("ss054-sprint-leash")
+                || cfg.hasScenario("ss061-river-bridge-v2")
                 || (cfg.getScreenshotPath() != null && (cfg.isScenarioM2Prototype() || cfg.isTestBridge()))) {
             screen.getTutorialOverlay().dismiss();
         }
@@ -667,7 +670,7 @@ public class SpellStormGame extends Game {
         ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
         TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
                 ? cmi.getTerrainGenerator()
-                : new TerrainGenerator(targetSession.getSeed());
+                : new TerrainGenerator(targetSession.getSeed(), cm.getActiveGenerationVersion());
 
         boolean preferNegativeSeam = cfg != null && cfg.hasScenario("exploration-ruins-seam");
         AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, preferNegativeSeam);
@@ -770,7 +773,7 @@ public class SpellStormGame extends Game {
         ChunkManager cm = world.getChunkManager();
         TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
                 ? cmi.getTerrainGenerator()
-                : new TerrainGenerator(targetSession.getSeed());
+                : new TerrainGenerator(targetSession.getSeed(), cm.getActiveGenerationVersion());
 
         AncientRuinsLandmarkPlanner.LandmarkInstance target = findPreferredRuinsLandmark(gen, true);
         if (target == null) {
@@ -868,7 +871,8 @@ public class SpellStormGame extends Game {
         if (cfg != null && cfg.hasScenario("debug-chunk-delta-restore")) {
             // Optional RT-007 live verification: empty snapshot replace immediately restores resident pillar & tile without eviction
             ChunkDeltaResult restoreRes = cm.saveDeltaWithResult(
-                    ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed()));
+                    ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed(),
+                            cm.getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION));
             boolean targetRestored = (reloadedChunk.getObstacleByStableId(swId) != null);
             TileType tileAfterRestore = world.getTile(tileGx, tileGy);
             boolean gapBlockedAfterRestore = !world.isTraversable(swWorldX, swWorldY - 10.0f, 12.0f);
@@ -886,7 +890,7 @@ public class SpellStormGame extends Game {
         ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
         TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
                 ? cmi.getTerrainGenerator()
-                : new TerrainGenerator(targetSession.getSeed());
+                : new TerrainGenerator(targetSession.getSeed(), cm.getActiveGenerationVersion());
 
         boolean preferNegative = cfg != null && cfg.hasScenario("ma3-neg-seam");
         int bestGx = 0;
@@ -967,7 +971,7 @@ public class SpellStormGame extends Game {
         ChunkManager cm = targetSession.getInfiniteWorld().getChunkManager();
         TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
                 ? cmi.getTerrainGenerator()
-                : new TerrainGenerator(targetSession.getSeed());
+                : new TerrainGenerator(targetSession.getSeed(), cm.getActiveGenerationVersion());
 
         int bestGx = 0;
         int bestGy = 0;
@@ -1431,13 +1435,15 @@ public class SpellStormGame extends Game {
         }
         int swCx = swPillar.getOwnerChunkX();
         int swCy = swPillar.getOwnerChunkY();
-        cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed()));
+        cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(swCx, swCy), targetSession.getSeed(),
+                cm.getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION));
 
         int[] anchor = findF2Rt009SeamAnchor(gen);
         if (anchor != null) {
             int ecx = ChunkKey.tileToChunkX(anchor[0] + 2);
             int ecy = ChunkKey.tileToChunkY(anchor[1]);
-            cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(ecx, ecy), targetSession.getSeed()));
+            cm.saveDeltaWithResult(ChunkDelta.versioned(ChunkKey.of(ecx, ecy), targetSession.getSeed(),
+                    cm.getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION));
         }
 
         long originX = cm.getOriginShiftX();
@@ -1537,6 +1543,87 @@ public class SpellStormGame extends Game {
                 targetSession.getEnemiesDefeated(),
                 targetSession.getExperienceSystem().getPickupCount(),
                 loadedChunks);
+    }
+
+    private static void setupSs061RiverBridgeV2Scenario(GameSession targetSession) {
+        if (targetSession == null || targetSession.getInfiniteWorld() == null) {
+            return;
+        }
+        if (targetSession.getGameState() != GameState.PLAYING) {
+            targetSession.startMatch();
+        }
+        InfiniteWorld world = targetSession.getInfiniteWorld();
+        ChunkManager cm = world.getChunkManager();
+        TerrainGenerator gen = (cm instanceof ChunkManagerImpl cmi && cmi.getTerrainGenerator() != null)
+                ? cmi.getTerrainGenerator()
+                : new TerrainGenerator(targetSession.getSeed(), cm.getActiveGenerationVersion());
+
+        int bridgeGx = 0;
+        int bridgeMinGy = Integer.MIN_VALUE;
+        int bridgeMaxGy = Integer.MIN_VALUE;
+        int[] roadColumns = {0, TerrainGenerator.ROAD_PERIOD, -TerrainGenerator.ROAD_PERIOD};
+        outer:
+        for (int roadX : roadColumns) {
+            for (int gy = -400; gy <= 400; gy++) {
+                if (gen.sampleTileType(roadX, gy) == TileType.BRIDGE_V) {
+                    int startGy = gy;
+                    int endGy = gy;
+                    while (gen.sampleTileType(roadX, startGy - 1) == TileType.BRIDGE_V) {
+                        startGy--;
+                    }
+                    while (gen.sampleTileType(roadX, endGy + 1) == TileType.BRIDGE_V) {
+                        endGy++;
+                    }
+                    if ((endGy - startGy + 1) >= 2) {
+                        bridgeGx = roadX;
+                        bridgeMinGy = startGy;
+                        bridgeMaxGy = endGy;
+                        break outer;
+                    }
+                }
+            }
+        }
+
+        float southBankY = (bridgeMinGy != Integer.MIN_VALUE ? (bridgeMinGy - 5) : -8) * 32.0f + 16.0f;
+        float northBankY = (bridgeMaxGy != Integer.MIN_VALUE ? (bridgeMaxGy + 6) : 8) * 32.0f + 16.0f;
+        float roadCenterX = bridgeGx * 32.0f + 16.0f;
+
+        Vector2D playerRaw = new Vector2D(roadCenterX, southBankY);
+        Vector2D playerPos = findNearestTraversableSpawn(world, playerRaw, targetSession.getPlayer().getRadius());
+        targetSession.getPlayer().setPosition(playerPos);
+        targetSession.getCamera().setCenter(playerPos.x, (playerPos.y + northBankY) * 0.5f);
+        cm.updateStreaming(playerPos, targetSession.getCamera());
+
+        BalanceConfig balance = BalanceConfig.defaults();
+        Vector2D bossPos = findNearestTraversableSpawn(world, new Vector2D(roadCenterX, northBankY), BossEnemy.BOSS_RADIUS);
+        BossEnemy boss = new BossEnemy(bossPos);
+        balance.applyToEnemy(boss);
+        targetSession.addEnemy(boss);
+
+        Vector2D melee1Pos = findNearestTraversableSpawn(world, new Vector2D(roadCenterX - 64.0f, northBankY - 32.0f), MeleeEnemy.DEFAULT_RADIUS);
+        MeleeEnemy melee1 = new MeleeEnemy(melee1Pos);
+        balance.applyToEnemy(melee1);
+        targetSession.addEnemy(melee1);
+
+        Vector2D melee2Pos = findNearestTraversableSpawn(world, new Vector2D(roadCenterX + 64.0f, northBankY - 32.0f), MeleeEnemy.DEFAULT_RADIUS);
+        MeleeEnemy melee2 = new MeleeEnemy(melee2Pos);
+        balance.applyToEnemy(melee2);
+        targetSession.addEnemy(melee2);
+
+        Vector2D tankPos = findNearestTraversableSpawn(world, new Vector2D(roadCenterX - 32.0f, northBankY + 48.0f), TankEnemy.DEFAULT_RADIUS);
+        TankEnemy tank = new TankEnemy(tankPos);
+        balance.applyToEnemy(tank);
+        targetSession.addEnemy(tank);
+
+        Vector2D rangedPos = findNearestTraversableSpawn(world, new Vector2D(roadCenterX + 80.0f, northBankY - 48.0f), RangedEnemy.DEFAULT_RADIUS);
+        RangedEnemy ranged = new RangedEnemy(rangedPos);
+        balance.applyToEnemy(ranged);
+        targetSession.addEnemy(ranged);
+
+        System.out.printf(java.util.Locale.ROOT,
+                "[SS061-RiverBridgeV2] genVer=%d bridgeCol=%d gy=[%d..%d] player=(%.1f,%.1f) boss=(%.1f,%.1f) enemies=%d%n",
+                targetSession.getActiveGenerationVersion(), bridgeGx, bridgeMinGy, bridgeMaxGy,
+                playerPos.x, playerPos.y, bossPos.x, bossPos.y, targetSession.getEnemies().size());
     }
 
     private static boolean spansRuinsPillarAcrossSeam(AncientRuinsLandmarkPlanner.LandmarkInstance landmark) {
@@ -2050,7 +2137,8 @@ public class SpellStormGame extends Game {
             this.session = GameSession.createInfiniteSession(
                     SpellRegistry.createDefaultRegistry(),
                     snap.getWorldSeed(),
-                    cfg.isDebugMode());
+                    cfg.isDebugMode(),
+                    snap.getGenerationVersion());
             WorldSaveResult imp = this.session.getInfiniteWorld().importWorldSaveSnapshot(snap);
             if (!imp.isSuccess()) {
                 this.session = null;
@@ -2059,12 +2147,12 @@ public class SpellStormGame extends Game {
             this.session.setPreserveWorldDeltasOnRestart(true);
             this.session.getInfiniteWorld().getChunkManager().updateStreaming(
                     this.session.getPlayer().getPosition(), this.session.getCamera());
-            System.out.printf("[WorldSave] Loaded %d sparse chunk delta(s) seed=%d from %s%n",
-                    snap.getChunks().size(), snap.getWorldSeed(), preflight.getFilePath());
+            System.out.printf("[WorldSave] Loaded %d sparse chunk delta(s) seed=%d genVer=%d from %s%n",
+                    snap.getChunks().size(), snap.getWorldSeed(), snap.getGenerationVersion(), preflight.getFilePath());
             return imp.withFilePath(preflight.getFilePath());
         }
 
-        this.session = GameSession.createInfiniteSession(
+        this.session = GameSession.createLatestInfiniteSession(
                 SpellRegistry.createDefaultRegistry(),
                 cfg.getSeed(),
                 cfg.isDebugMode());

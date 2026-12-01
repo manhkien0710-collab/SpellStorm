@@ -51,6 +51,7 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     private final TerrainGenerator terrainGenerator;
+    private final int activeGenerationVersion;
     private final BiFunction<Integer, Integer, Chunk> chunkGenerator;
     private final LongMap<CacheEntry> cache;
     private final LongMap<ChunkDelta> deltaStore;
@@ -59,6 +60,7 @@ public class ChunkManagerImpl implements ChunkManager {
     private final List<CacheEntry> entryPool;
 
     private long nextDeltaBorderVersion = 0L;
+    private long terrainEditEpoch = 0L;
 
     private CacheEntry head; // Most recently used
     private CacheEntry tail; // Least recently used
@@ -87,15 +89,20 @@ public class ChunkManagerImpl implements ChunkManager {
     private final List<Chunk> unmodifiableSimulation = Collections.unmodifiableList(activeSimulationChunks);
 
     public ChunkManagerImpl(long seed) {
-        this(seed, DEFAULT_CACHE_CAPACITY);
+        this(seed, DEFAULT_CACHE_CAPACITY, TerrainGenerator.LEGACY_GENERATION_VERSION_1);
     }
 
     public ChunkManagerImpl(long seed, int capacity) {
-        this(new TerrainGenerator(seed), capacity, true);
+        this(seed, capacity, TerrainGenerator.LEGACY_GENERATION_VERSION_1);
+    }
+
+    public ChunkManagerImpl(long seed, int capacity, int generationVersion) {
+        this(new TerrainGenerator(seed, generationVersion), capacity, true);
     }
 
     private ChunkManagerImpl(TerrainGenerator sharedGenerator, int capacity, boolean internalMarker) {
         this.terrainGenerator = Objects.requireNonNull(sharedGenerator, "TerrainGenerator cannot be null");
+        this.activeGenerationVersion = this.terrainGenerator.getGenerationVersion();
         this.chunkGenerator = (cx, cy) -> {
             ChunkImpl c = new ChunkImpl(cx, cy);
             this.terrainGenerator.generateChunk(cx, cy, c);
@@ -110,11 +117,21 @@ public class ChunkManagerImpl implements ChunkManager {
     }
 
     public ChunkManagerImpl(BiFunction<Integer, Integer, Chunk> chunkGenerator) {
-        this(chunkGenerator, DEFAULT_CACHE_CAPACITY);
+        this(chunkGenerator, DEFAULT_CACHE_CAPACITY, TerrainGenerator.LEGACY_GENERATION_VERSION_1);
     }
 
     public ChunkManagerImpl(BiFunction<Integer, Integer, Chunk> chunkGenerator, int capacity) {
+        this(chunkGenerator, capacity, TerrainGenerator.LEGACY_GENERATION_VERSION_1);
+    }
+
+    public ChunkManagerImpl(BiFunction<Integer, Integer, Chunk> chunkGenerator, int capacity, int generationVersion) {
+        if (!TerrainGenerator.isSupportedGenerationVersion(generationVersion)) {
+            throw new IllegalArgumentException("Unsupported terrain generationVersion=" + generationVersion
+                    + " (supported: " + TerrainGenerator.SUPPORTED_MIN_GENERATION_VERSION
+                    + ".." + TerrainGenerator.SUPPORTED_MAX_GENERATION_VERSION + ")");
+        }
         this.terrainGenerator = null;
+        this.activeGenerationVersion = generationVersion;
         this.chunkGenerator = Objects.requireNonNull(chunkGenerator, "Chunk generator cannot be null");
         this.cacheCapacity = Math.max(MIN_CACHE_CAPACITY, Math.min(capacity, MAX_CACHE_CAPACITY));
         this.cache = new LongMap<>(this.cacheCapacity * 2);
@@ -126,6 +143,16 @@ public class ChunkManagerImpl implements ChunkManager {
 
     public TerrainGenerator getTerrainGenerator() {
         return terrainGenerator;
+    }
+
+    @Override
+    public int getActiveGenerationVersion() {
+        return terrainGenerator != null ? terrainGenerator.getGenerationVersion() : activeGenerationVersion;
+    }
+
+    @Override
+    public long getTerrainEditEpoch() {
+        return terrainEditEpoch;
     }
 
     @Override
@@ -152,7 +179,7 @@ public class ChunkManagerImpl implements ChunkManager {
             if (stored.getSchemaVersion() != ChunkDelta.CURRENT_SCHEMA_VERSION
                     || !stored.isWorldIdentitySpecified()
                     || stored.getWorldSeed() != terrainGenerator.getWorldSeed()
-                    || stored.getGenerationVersion() != TerrainGenerator.GENERATION_VERSION
+                    || stored.getGenerationVersion() != getActiveGenerationVersion()
                     || stored.getTemplateVersion() != AncientRuinsLandmarkPlanner.TEMPLATE_VERSION) {
                 return null;
             }
@@ -526,12 +553,16 @@ public class ChunkManagerImpl implements ChunkManager {
         int cx = ChunkKey.getX(key);
         int cy = ChunkKey.getY(key);
         if (delta.isEmpty()) {
+            boolean stateModified = (residentEntry != null || existingStored != null);
             if (residentEntry != null) {
                 Chunk baseline = buildCleanBaselineChunk(cx, cy, residentEntry.chunk);
                 restoreToResident(residentEntry, baseline);
             }
             deltaStore.remove(key);
             deltaBorderVersions.remove(key);
+            if (stateModified) {
+                terrainEditEpoch++;
+            }
             return new ChunkDeltaResult(ChunkDeltaResult.Status.NO_OP_EMPTY, null,
                     "Empty snapshot cleared stored delta and restored resident baseline");
         }
@@ -566,6 +597,7 @@ public class ChunkManagerImpl implements ChunkManager {
         if (residentEntry != null && stagedChunk != null) {
             restoreToResident(residentEntry, stagedChunk);
         }
+        terrainEditEpoch++;
 
         ChunkDeltaResult.Status ok = legacyProvenInput
                 ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
@@ -674,6 +706,7 @@ public class ChunkManagerImpl implements ChunkManager {
             }
         }
         bumpDeltaBorderVersions(key, computeBorderTileMask(normalizedPatch));
+        terrainEditEpoch++;
 
         ChunkDeltaResult.Status ok = legacyProvenInput
                 ? ChunkDeltaResult.Status.APPLIED_LEGACY_ADAPTED
@@ -688,7 +721,8 @@ public class ChunkManagerImpl implements ChunkManager {
                     "Out-of-bounds local tile or null TileType");
         }
         long key = ChunkKey.of(cx, cy);
-        ChunkDelta patch = ChunkDelta.versioned(key, effectiveWorldSeed());
+        ChunkDelta patch = ChunkDelta.versioned(key, effectiveWorldSeed(),
+                getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION);
         patch.recordTileChange(lx, ly, (byte) newTile.getId());
         return mergeDelta(patch);
     }
@@ -699,7 +733,8 @@ public class ChunkManagerImpl implements ChunkManager {
             return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_MISSING_STABLE_ID, null,
                     "Refusing to record removal for obstacle without procedural stableId");
         }
-        ChunkDelta patch = ChunkDelta.versioned(chunkKey, effectiveWorldSeed());
+        ChunkDelta patch = ChunkDelta.versioned(chunkKey, effectiveWorldSeed(),
+                getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION);
         patch.recordObstacleRemovedById(obstacleStableId);
         return mergeDelta(patch);
     }
@@ -742,6 +777,16 @@ public class ChunkManagerImpl implements ChunkManager {
             return WorldSaveResult.failure(WorldSaveResult.Status.SEED_MISMATCH, null,
                     "World seed mismatch: snapshot=" + snapshot.getWorldSeed()
                             + " live=" + terrainGenerator.getWorldSeed());
+        }
+        if (terrainGenerator != null && snapshot.getGenerationVersion() != getActiveGenerationVersion()) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.GENERATION_VERSION_MISMATCH, null,
+                    "GenerationVersion mismatch: snapshot=" + snapshot.getGenerationVersion()
+                            + " live=" + getActiveGenerationVersion());
+        }
+        if (terrainGenerator != null && snapshot.getTemplateVersion() != AncientRuinsLandmarkPlanner.TEMPLATE_VERSION) {
+            return WorldSaveResult.failure(WorldSaveResult.Status.TEMPLATE_VERSION_MISMATCH, null,
+                    "TemplateVersion mismatch: snapshot=" + snapshot.getTemplateVersion()
+                            + " live=" + AncientRuinsLandmarkPlanner.TEMPLATE_VERSION);
         }
 
         List<ChunkDelta> rawRecords = snapshot.getChunks();
@@ -803,6 +848,7 @@ public class ChunkManagerImpl implements ChunkManager {
         for (Map.Entry<CacheEntry, Chunk> restore : stagedResidentRestores) {
             restoreToResident(restore.getKey(), restore.getValue());
         }
+        terrainEditEpoch++;
 
         return WorldSaveResult.success(snapshot, null,
                 "Imported " + stagedDeltas.size() + " sparse chunk delta(s)");
@@ -847,6 +893,7 @@ public class ChunkManagerImpl implements ChunkManager {
         quarantinedDeltas.clear();
         totalChunksGenerated = 0L;
         totalChunksEvicted = 0L;
+        terrainEditEpoch++;
     }
 
     public long getTotalChunksGenerated() {
@@ -987,11 +1034,11 @@ public class ChunkManagerImpl implements ChunkManager {
                             ChunkDelta.frozenCopyOf(delta),
                             "Seed mismatch: delta=" + delta.getWorldSeed() + " world=" + terrainGenerator.getWorldSeed());
                 }
-                if (delta.getGenerationVersion() != TerrainGenerator.GENERATION_VERSION) {
+                if (delta.getGenerationVersion() != getActiveGenerationVersion()) {
                     return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_GENERATION_MISMATCH,
                             ChunkDelta.frozenCopyOf(delta),
                             "GenerationVersion mismatch: delta=" + delta.getGenerationVersion()
-                                    + " world=" + TerrainGenerator.GENERATION_VERSION);
+                                    + " world=" + getActiveGenerationVersion());
                 }
                 if (delta.getTemplateVersion() != AncientRuinsLandmarkPlanner.TEMPLATE_VERSION) {
                     return new ChunkDeltaResult(ChunkDeltaResult.Status.REJECTED_TEMPLATE_MISMATCH,
@@ -1028,7 +1075,7 @@ public class ChunkManagerImpl implements ChunkManager {
                         ? terrainGenerator.getWorldSeed()
                         : existingStored.getWorldSeed();
                 int expectedGen = (terrainGenerator != null)
-                        ? TerrainGenerator.GENERATION_VERSION
+                        ? getActiveGenerationVersion()
                         : existingStored.getGenerationVersion();
 
                 if (delta.getWorldSeed() != expectedSeed) {
@@ -1116,7 +1163,8 @@ public class ChunkManagerImpl implements ChunkManager {
         int cx = ChunkKey.getX(legacyDelta.getChunkKey());
         int cy = ChunkKey.getY(legacyDelta.getChunkKey());
         List<Obstacle> baseObstacles = terrainGenerator.generateDecorations(cx, cy);
-        ChunkDelta upgraded = ChunkDelta.versioned(legacyDelta.getChunkKey(), terrainGenerator.getWorldSeed());
+        ChunkDelta upgraded = ChunkDelta.versioned(legacyDelta.getChunkKey(), terrainGenerator.getWorldSeed(),
+                getActiveGenerationVersion(), AncientRuinsLandmarkPlanner.TEMPLATE_VERSION);
         for (Map.Entry<Short, Byte> e : legacyDelta.getTileModifications().entrySet()) {
             int idx = e.getKey() & 0xFFFF;
             upgraded.recordTileChange(idx & (Chunk.CHUNK_TILES - 1), idx >>> 5, e.getValue());

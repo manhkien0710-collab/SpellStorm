@@ -324,10 +324,16 @@ public class SpawnerSafetyAndLeashTest {
         float dt = 1.0f / 60.0f;
 
         // Sprint East for 18s -> Boss relocated same instance off-screen near player
+        int prevReloc = sess.getBossRelocatedCount();
         for (int i = 0; i < 18 * 60; i++) {
             sess.getPlayer().handleMovementInputGrid(false, false, false, true, dt, sess.getWorldGrid());
             sess.update(dt, new Vector2D(sess.getPlayer().getX() + 200f, sess.getPlayer().getY()));
             sess.getPlayer().heal(500f);
+            if (sess.getBossRelocatedCount() > prevReloc) {
+                assertFalse(sess.getCamera().isVisible(boss.getPosition(), boss.getRadius()),
+                        "Boss relocation must place Boss off-screen");
+                prevReloc = sess.getBossRelocatedCount();
+            }
         }
 
         assertTrue(sess.getEnemies().contains(boss));
@@ -342,7 +348,6 @@ public class SpawnerSafetyAndLeashTest {
         assertEquals(expectedHp, found.getHealth(), 0.01f);
         assertTrue(sess.getBossRelocatedCount() >= 1);
         assertTrue(found.getPosition().dist(sess.getPlayer().getPosition()) <= 1800f);
-        assertFalse(sess.getCamera().isVisible(found.getPosition(), found.getRadius()));
 
         // Verify awaitingRelocation state pauses AI/contact/volley & clears on return
         GameSession pauseSess = GameSession.createInfiniteSession(null, 42L, false);

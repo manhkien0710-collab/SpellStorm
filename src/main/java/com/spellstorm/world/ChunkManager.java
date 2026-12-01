@@ -180,6 +180,14 @@ public interface ChunkManager extends FloatingOriginAware {
                 "Delta snapshot import unsupported");
     }
 
+    default int getActiveGenerationVersion() {
+        return TerrainGenerator.LEGACY_GENERATION_VERSION_1;
+    }
+
+    default long getTerrainEditEpoch() {
+        return 0L;
+    }
+
     /**
      * Clears transient resident chunks only; preserved session deltas remain intact for reload.
      */

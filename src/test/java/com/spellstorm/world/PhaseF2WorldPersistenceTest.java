@@ -673,7 +673,7 @@ public class PhaseF2WorldPersistenceTest {
                 new WorldSaveSnapshot(SEED, TerrainGenerator.GENERATION_VERSION,
                         AncientRuinsLandmarkPlanner.TEMPLATE_VERSION, ChunkDelta.CURRENT_SCHEMA_VERSION,
                         List.of(emptyPickupDelta)),
-                new WorldSaveSnapshot(SEED, TerrainGenerator.GENERATION_VERSION + 1,
+                new WorldSaveSnapshot(SEED, TerrainGenerator.SUPPORTED_MAX_GENERATION_VERSION + 1,
                         AncientRuinsLandmarkPlanner.TEMPLATE_VERSION, ChunkDelta.CURRENT_SCHEMA_VERSION,
                         List.of()),
                 new WorldSaveSnapshot(SEED, TerrainGenerator.GENERATION_VERSION,

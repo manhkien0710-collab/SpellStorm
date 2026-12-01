@@ -186,6 +186,70 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         return chunkManager.peekStoredDeltaBorderVersion(cx, cy, edgeDir);
     }
 
+    @Override
+    public TileType peekEffectiveGlobalTile(int gx, int gy) {
+        if (chunkManager == null && terrainGenerator == null) {
+            return null;
+        }
+        int cx = Math.floorDiv(gx, Chunk.CHUNK_TILES);
+        int cy = Math.floorDiv(gy, Chunk.CHUNK_TILES);
+        int lx = Math.floorMod(gx, Chunk.CHUNK_TILES);
+        int ly = Math.floorMod(gy, Chunk.CHUNK_TILES);
+        if (chunkManager != null) {
+            Chunk loaded = chunkManager.peekLoadedChunk(cx, cy);
+            if (loaded != null) {
+                return loaded.getLocalTile(lx, ly);
+            }
+            TileType stored = chunkManager.peekStoredTileOverride(cx, cy, lx, ly);
+            if (stored != null) {
+                return stored;
+            }
+        }
+        if (terrainGenerator != null) {
+            return terrainGenerator.sampleTileType(gx, gy);
+        }
+        return null;
+    }
+
+    @Override
+    public boolean supportsArterialBridgeHints() {
+        return terrainGenerator != null;
+    }
+
+    @Override
+    public int getArterialRoadPeriod() {
+        return TerrainGenerator.ROAD_PERIOD;
+    }
+
+    @Override
+    public int getArterialHighwayHalfWidth() {
+        return terrainGenerator != null ? terrainGenerator.getHighwayHalfWidth() : TerrainGenerator.HIGHWAY_HALF_WIDTH;
+    }
+
+    @Override
+    public int getArterialTrailHalfWidth() {
+        return terrainGenerator != null ? terrainGenerator.getTrailHalfWidth() : TerrainGenerator.TRAIL_HALF_WIDTH;
+    }
+
+    @Override
+    public long getTerrainEditEpoch() {
+        return chunkManager.getTerrainEditEpoch();
+    }
+
+    @Override
+    public long getOriginShiftX() {
+        return chunkManager.getOriginShiftX();
+    }
+
+    @Override
+    public long getOriginShiftY() {
+        return chunkManager.getOriginShiftY();
+    }
+
+    public int getActiveGenerationVersion() {
+        return chunkManager.getActiveGenerationVersion();
+    }
+
     /**
      * Exports a sparse, immutable {@link WorldSaveSnapshot} bound to this infinite world's seed
      * and procedural/landmark versions. Contains ONLY edited chunks.
@@ -194,7 +258,7 @@ public class InfiniteWorld implements WorldGrid, FloatingOriginAware {
         long seed = terrainGenerator != null ? terrainGenerator.getWorldSeed() : 0L;
         return new WorldSaveSnapshot(
                 seed,
-                TerrainGenerator.GENERATION_VERSION,
+                getActiveGenerationVersion(),
                 AncientRuinsLandmarkPlanner.TEMPLATE_VERSION,
                 ChunkDelta.CURRENT_SCHEMA_VERSION,
                 chunkManager.exportDeltaSnapshots());

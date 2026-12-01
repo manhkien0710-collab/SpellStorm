@@ -31,6 +31,7 @@ import com.spellstorm.world.ChunkManagerImpl;
 import com.spellstorm.world.FloatingOriginAware;
 import com.spellstorm.world.FloatingOriginManager;
 import com.spellstorm.world.InfiniteWorld;
+import com.spellstorm.world.TerrainGenerator;
 import com.spellstorm.world.TileMap;
 import com.spellstorm.world.TileMapAdapter;
 import com.spellstorm.world.WorldGrid;
@@ -62,6 +63,15 @@ public class GameSession implements FloatingOriginAware {
     public static final float FAR_ENEMY_GRACE_SECONDS = 1.0f;
     public static final float BOSS_RELOCATE_RETRY_SECONDS = 1.5f;
 
+    // Bounded bridge-pursuit leash exception constants (SS-061)
+    public static final float BRIDGE_PURSUIT_MAX_CORRIDOR_EXTRA_PX = 2800.0f;
+    public static final float BRIDGE_PURSUIT_HARD_CAP_DISTANCE_PX = 4800.0f;
+    public static final float BRIDGE_PURSUIT_MAX_NO_PROGRESS_SECONDS = 3.5f;
+    public static final float BRIDGE_PURSUIT_MAX_TARGET_DRIFT_PX = 640.0f;
+    public static final float BRIDGE_PURSUIT_MIN_TTL_SECONDS = 12.0f;
+    public static final float BRIDGE_PURSUIT_MAX_TTL_SECONDS = 125.0f;
+    public static final int BRIDGE_PURSUIT_MAX_EXEMPT_NORMAL_ENEMIES = 6;
+
     public enum WorldMode {
         TILE_MAP,
         INFINITE_WORLD
@@ -81,6 +91,8 @@ public class GameSession implements FloatingOriginAware {
     private final Player player;
     private final GameCamera camera;
     private final List<Enemy> enemies = new ArrayList<>();
+    private final List<Enemy> bridgePursuitEligibleNormals = new ArrayList<>(16);
+    private final java.util.IdentityHashMap<Enemy, Boolean> bridgePursuitSelectedNormals = new java.util.IdentityHashMap<>(16);
     private final CombatSystem combatSystem;
     private final ExperienceSystem experienceSystem;
     private final PlayerProgression progression;
@@ -103,6 +115,7 @@ public class GameSession implements FloatingOriginAware {
     private int normalDespawnedCount = 0;
     private int bossRelocatedCount = 0;
     private int bossRelocateDeferredCount = 0;
+    private int bridgePursuitLeashExemptCount = 0;
     private float overlayAutoTimer = 0.0f;
 
     // Spell mixture and shooting mode
@@ -228,11 +241,24 @@ public class GameSession implements FloatingOriginAware {
      * with chunk streaming, centralized floating origin manager, and unbounded exploration.
      */
     public static GameSession createInfiniteSession(SpellRegistry registry, Long explicitSeed, boolean debugMode) {
+        return createInfiniteSession(registry, explicitSeed, debugMode, TerrainGenerator.LEGACY_GENERATION_VERSION_1);
+    }
+
+    /**
+     * Creates an InfiniteWorld application session starting on the Title Screen (GameState.START)
+     * with an explicit procedural generation version ({@code 1} for legacy saves, {@code 2} for new runtime worlds).
+     */
+    public static GameSession createInfiniteSession(SpellRegistry registry, Long explicitSeed,
+                                                    boolean debugMode, int generationVersion) {
         long resolvedSeed = (explicitSeed != null) ? explicitSeed : new Random().nextLong();
-        ChunkManagerImpl chunkManager = new ChunkManagerImpl(resolvedSeed, 64);
+        ChunkManagerImpl chunkManager = new ChunkManagerImpl(resolvedSeed, 64, generationVersion);
         FloatingOriginManager originMgr = new FloatingOriginManager();
         InfiniteWorld infiniteWorld = new InfiniteWorld(chunkManager, originMgr);
         return new GameSession(infiniteWorld, null, infiniteWorld, registry, resolvedSeed, true, debugMode, true);
+    }
+
+    public static GameSession createLatestInfiniteSession(SpellRegistry registry, Long explicitSeed, boolean debugMode) {
+        return createInfiniteSession(registry, explicitSeed, debugMode, TerrainGenerator.LATEST_GENERATION_VERSION);
     }
 
     public static GameSession createInfiniteSession(SpellRegistry registry, Long explicitSeed) {
@@ -306,6 +332,9 @@ public class GameSession implements FloatingOriginAware {
         normalDespawnedCount = 0;
         bossRelocatedCount = 0;
         bossRelocateDeferredCount = 0;
+        bridgePursuitLeashExemptCount = 0;
+        bridgePursuitEligibleNormals.clear();
+        bridgePursuitSelectedNormals.clear();
         overlayAutoTimer = 0.0f;
         lastPlayerPos.set(player.getPosition());
         lastPlayerMoveDir.set(1.0f, 0.0f);
@@ -889,6 +918,35 @@ public class GameSession implements FloatingOriginAware {
      * - Far off-screen Boss instances relocate off-screen ahead with full HP/ID/cooldown preservation,
      *   or suspend AI/combat (awaitingRelocation) with 1.5s retry until a valid land tile opens.
      */
+    private boolean isEligibleForBridgePursuitLeashException(Enemy enemy, Vector2D playerPos,
+                                                             float distPx, float leashRadius) {
+        if (enemy == null || !enemy.hasActiveBridgePursuit() || enemy.getBridgePursuitStage() <= 0) {
+            return false;
+        }
+        float estRoutePx = enemy.getBridgePursuitEstimatedTotalRoutePx();
+        if (estRoutePx <= 0.0f) {
+            return false;
+        }
+        float allowedCorridorDist = Math.min(
+                BRIDGE_PURSUIT_HARD_CAP_DISTANCE_PX,
+                Math.min(leashRadius + BRIDGE_PURSUIT_MAX_CORRIDOR_EXTRA_PX,
+                        Math.max(leashRadius, estRoutePx * 0.75f + 640.0f)));
+        if (distPx > allowedCorridorDist) {
+            return false;
+        }
+        if (enemy.getBridgePursuitNoProgressSeconds() > BRIDGE_PURSUIT_MAX_NO_PROGRESS_SECONDS) {
+            return false;
+        }
+        if (enemy.getBridgePursuitTargetDriftPx(playerPos) > BRIDGE_PURSUIT_MAX_TARGET_DRIFT_PX) {
+            return false;
+        }
+        float ttl = Math.max(
+                BRIDGE_PURSUIT_MIN_TTL_SECONDS,
+                Math.min(BRIDGE_PURSUIT_MAX_TTL_SECONDS,
+                        (estRoutePx / Math.max(40.0f, enemy.getCurrentMoveSpeed())) * 1.85f + 10.0f));
+        return enemy.getBridgePursuitElapsedSeconds() <= ttl;
+    }
+
     private void enforceInfiniteWorldEnemyLeash(float dt) {
         if (worldMode != WorldMode.INFINITE_WORLD || infiniteWorld == null || dt <= 0.0f) {
             return;
@@ -896,7 +954,52 @@ public class GameSession implements FloatingOriginAware {
         float leashRadius = getEffectiveLeashRadius();
         float leashRadiusSq = leashRadius * leashRadius;
         Vector2D pPos = player.getPosition();
+        bridgePursuitEligibleNormals.clear();
+        bridgePursuitSelectedNormals.clear();
 
+        // Pre-select up to BRIDGE_PURSUIT_MAX_EXEMPT_NORMAL_ENEMIES normal pursuers by progress priority
+        // (stage 3 > stage 2 > stage 1, closer to player, then older committed pursuer) so newer far
+        // bank spawns never evict mid-crossing veterans via LIFO iteration order.
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy enemy = enemies.get(i);
+            if (enemy == null || !enemy.isAlive() || enemy.isBoss()) {
+                continue;
+            }
+            boolean outsideCameraWithMargin = !camera.isVisible(
+                    enemy.getPosition(), enemy.getRadius() + FAR_ENEMY_CAMERA_MARGIN_PX);
+            if (!outsideCameraWithMargin) {
+                continue;
+            }
+            float dx = enemy.getX() - pPos.x;
+            float dy = enemy.getY() - pPos.y;
+            float distSq = dx * dx + dy * dy;
+            if (distSq <= leashRadiusSq) {
+                continue;
+            }
+            float distPx = (float) Math.sqrt(distSq);
+            if (isEligibleForBridgePursuitLeashException(enemy, pPos, distPx, leashRadius)) {
+                bridgePursuitEligibleNormals.add(enemy);
+            }
+        }
+        if (bridgePursuitEligibleNormals.size() > BRIDGE_PURSUIT_MAX_EXEMPT_NORMAL_ENEMIES) {
+            bridgePursuitEligibleNormals.sort((a, b) -> {
+                int stageCmp = Integer.compare(b.getBridgePursuitStage(), a.getBridgePursuitStage());
+                if (stageCmp != 0) {
+                    return stageCmp;
+                }
+                int distCmp = Float.compare(a.getPosition().dist2(pPos), b.getPosition().dist2(pPos));
+                if (distCmp != 0) {
+                    return distCmp;
+                }
+                return Float.compare(b.getBridgePursuitElapsedSeconds(), a.getBridgePursuitElapsedSeconds());
+            });
+        }
+        int selectLimit = Math.min(BRIDGE_PURSUIT_MAX_EXEMPT_NORMAL_ENEMIES, bridgePursuitEligibleNormals.size());
+        for (int i = 0; i < selectLimit; i++) {
+            bridgePursuitSelectedNormals.put(bridgePursuitEligibleNormals.get(i), Boolean.TRUE);
+        }
+
+        int exemptTotal = 0;
         for (int i = enemies.size() - 1; i >= 0; i--) {
             Enemy enemy = enemies.get(i);
             if (enemy == null || !enemy.isAlive()) {
@@ -915,6 +1018,17 @@ public class GameSession implements FloatingOriginAware {
                     enemy.setRelocateRetryTimer(0.0f);
                     enemy.setAwaitingRelocation(false);
                     continue;
+                }
+                float distPx = (float) Math.sqrt(distSq);
+                if (isEligibleForBridgePursuitLeashException(enemy, pPos, distPx, leashRadius)) {
+                    exemptTotal++;
+                    enemy.resetFarOffscreenTimer();
+                    enemy.setRelocateRetryTimer(0.0f);
+                    enemy.setAwaitingRelocation(false);
+                    continue;
+                }
+                if (enemy.hasActiveBridgePursuit()) {
+                    enemy.revokeBridgePursuitWithCooldown();
                 }
                 if (!enemy.isAwaitingRelocation()) {
                     enemy.incrementFarOffscreenTimer(dt);
@@ -938,6 +1052,14 @@ public class GameSession implements FloatingOriginAware {
                 }
             } else {
                 if (outsideCameraWithMargin && beyondLeash) {
+                    if (bridgePursuitSelectedNormals.containsKey(enemy)) {
+                        exemptTotal++;
+                        enemy.resetFarOffscreenTimer();
+                        continue;
+                    }
+                    if (enemy.hasActiveBridgePursuit()) {
+                        enemy.revokeBridgePursuitWithCooldown();
+                    }
                     enemy.incrementFarOffscreenTimer(dt);
                     if (enemy.getFarOffscreenTimer() >= FAR_ENEMY_GRACE_SECONDS) {
                         enemies.remove(i);
@@ -948,6 +1070,9 @@ public class GameSession implements FloatingOriginAware {
                 }
             }
         }
+        bridgePursuitEligibleNormals.clear();
+        bridgePursuitSelectedNormals.clear();
+        this.bridgePursuitLeashExemptCount = exemptTotal;
     }
 
     private boolean tryRelocateBoss(Enemy boss) {
@@ -973,6 +1098,16 @@ public class GameSession implements FloatingOriginAware {
 
     public float getEffectiveLeashRadius() {
         return spawner.computeInfiniteLeashRadius(player.getPosition());
+    }
+
+    public int getActiveGenerationVersion() {
+        return (infiniteWorld != null && infiniteWorld.getChunkManager() != null)
+                ? infiniteWorld.getChunkManager().getActiveGenerationVersion()
+                : com.spellstorm.world.TerrainGenerator.LEGACY_GENERATION_VERSION_1;
+    }
+
+    public int getBridgePursuitLeashExemptCount() {
+        return bridgePursuitLeashExemptCount;
     }
 
     public int getNormalDespawnedCount() {

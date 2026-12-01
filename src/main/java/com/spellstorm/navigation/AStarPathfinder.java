@@ -31,6 +31,14 @@ import java.util.PriorityQueue;
 public class AStarPathfinder {
 
     public static final int DEFAULT_MAX_EXPANSIONS = 2500;
+    public static final int DEFAULT_UNBOUNDED_MAX_EXPANSIONS = 4000;
+    public static final float DEFAULT_BOUNDED_HEURISTIC_WEIGHT = 1.0f;
+    /**
+     * Weighted A* (w = 1.25) used on unbounded InfiniteWorld grids to expand search reach
+     * with fewer node expansions. Weighted A* is bounded-suboptimal and not guaranteed to
+     * return the exact shortest path.
+     */
+    public static final float DEFAULT_UNBOUNDED_HEURISTIC_WEIGHT = 1.25f;
     public static final int GRID_W = TileMap.WIDTH;
     public static final int GRID_H = TileMap.HEIGHT;
     private static final int START_MARGIN_TILES = 32;
@@ -63,9 +71,18 @@ public class AStarPathfinder {
 
     // Reusable cell state buffer indexed by (ty - windowOriginY) * windowW + (tx - windowOriginX)
     private final CellState[] cellStates;
+    private final float heuristicWeight;
     private int currentRunId = 0;
     private int maxExpansions = DEFAULT_MAX_EXPANSIONS;
+    private boolean customMaxExpansionsSet = false;
     private boolean lastSearchReachedGoal = false;
+
+    // Per-query and cumulative navigation telemetry
+    private int lastSearchWalkabilityChecks = 0;
+    private int lastSearchExpansions = 0;
+    private long totalWalkabilityChecks = 0L;
+    private long totalSearches = 0L;
+    private int activeSearchWalkabilityChecks = 0;
 
     /**
      * Corner-cutting validation policies.
@@ -94,6 +111,43 @@ public class AStarPathfinder {
         int parentY = 0;
         boolean hasParent = false;
         int runId = 0;
+        int walkRunId = 0;
+        boolean walkable = false;
+        float waterPenalty = -1.0f;
+    }
+
+    /**
+     * Immutable result bundle returned by {@link #findPathWithLocalGoalInfo}.
+     */
+    public static final class LocalGoalSearchResult {
+        private final List<Vector2D> path;
+        private final boolean reachedGoal;
+        private final int expansions;
+        private final int walkabilityChecks;
+
+        public LocalGoalSearchResult(List<Vector2D> path, boolean reachedGoal,
+                                     int expansions, int walkabilityChecks) {
+            this.path = path != null ? path : Collections.emptyList();
+            this.reachedGoal = reachedGoal;
+            this.expansions = expansions;
+            this.walkabilityChecks = walkabilityChecks;
+        }
+
+        public List<Vector2D> getPath() {
+            return path;
+        }
+
+        public boolean isReachedGoal() {
+            return reachedGoal;
+        }
+
+        public int getExpansions() {
+            return expansions;
+        }
+
+        public int getWalkabilityChecks() {
+            return walkabilityChecks;
+        }
     }
 
     public AStarPathfinder(TileMap tileMap) {
@@ -106,6 +160,8 @@ public class AStarPathfinder {
         this.worldGrid = new TileMapAdapter(resolved);
         this.tileSize = resolved.getTileSize();
         this.cornerRule = cornerRule != null ? cornerRule : CornerCuttingRule.STRICT;
+        this.heuristicWeight = DEFAULT_BOUNDED_HEURISTIC_WEIGHT;
+        this.maxExpansions = DEFAULT_MAX_EXPANSIONS;
 
         this.boundedMinTx = 0;
         this.boundedMinTy = 0;
@@ -170,6 +226,9 @@ public class AStarPathfinder {
 
         int totalCells = Math.max(GRID_W * GRID_H, this.boundedWidth * this.boundedHeight);
         this.cellStates = allocateCellStates(totalCells);
+        boolean isBounded = this.worldGrid.isBounded();
+        this.heuristicWeight = isBounded ? DEFAULT_BOUNDED_HEURISTIC_WEIGHT : DEFAULT_UNBOUNDED_HEURISTIC_WEIGHT;
+        this.maxExpansions = isBounded ? DEFAULT_MAX_EXPANSIONS : DEFAULT_UNBOUNDED_MAX_EXPANSIONS;
     }
 
     public static AStarPathfinder forWorldGrid(WorldGrid worldGrid) {
@@ -206,10 +265,38 @@ public class AStarPathfinder {
 
     public void setMaxExpansions(int maxExpansions) {
         this.maxExpansions = Math.max(1, maxExpansions);
+        this.customMaxExpansionsSet = true;
+    }
+
+    public float getHeuristicWeight() {
+        return heuristicWeight;
     }
 
     public boolean didLastSearchReachGoal() {
         return lastSearchReachedGoal;
+    }
+
+    public int getLastSearchWalkabilityChecks() {
+        return lastSearchWalkabilityChecks;
+    }
+
+    public int getLastSearchExpansions() {
+        return lastSearchExpansions;
+    }
+
+    public long getTotalWalkabilityChecks() {
+        return totalWalkabilityChecks;
+    }
+
+    public long getTotalSearches() {
+        return totalSearches;
+    }
+
+    public void resetMetrics() {
+        lastSearchWalkabilityChecks = 0;
+        lastSearchExpansions = 0;
+        totalWalkabilityChecks = 0L;
+        totalSearches = 0L;
     }
 
     // =========================================================================
@@ -315,25 +402,48 @@ public class AStarPathfinder {
     public List<Vector2D> findPath(Vector2D startPos, Vector2D targetPos, float entityRadius) {
         if (startPos == null || targetPos == null) {
             lastSearchReachedGoal = false;
+            lastSearchWalkabilityChecks = 0;
+            lastSearchExpansions = 0;
             return Collections.emptyList();
         }
-        return findPath(startPos.x, startPos.y, targetPos.x, targetPos.y, entityRadius, maxExpansions);
+        int effectiveMaxExpansions = (!worldGrid.isBounded() && !customMaxExpansionsSet)
+                ? DEFAULT_UNBOUNDED_MAX_EXPANSIONS
+                : maxExpansions;
+        return findPath(startPos.x, startPos.y, targetPos.x, targetPos.y, entityRadius, effectiveMaxExpansions);
     }
 
     public List<Vector2D> findPath(float startX, float startY, float targetX, float targetY,
                                    float entityRadius) {
-        return findPath(startX, startY, targetX, targetY, entityRadius, maxExpansions);
+        int effectiveMaxExpansions = (!worldGrid.isBounded() && !customMaxExpansionsSet)
+                ? DEFAULT_UNBOUNDED_MAX_EXPANSIONS
+                : maxExpansions;
+        return findPath(startX, startY, targetX, targetY, entityRadius, effectiveMaxExpansions);
+    }
+
+    public LocalGoalSearchResult findPathWithLocalGoalInfo(Vector2D startPos, Vector2D targetPos, float entityRadius) {
+        List<Vector2D> path = findPath(startPos, targetPos, entityRadius);
+        return new LocalGoalSearchResult(path, lastSearchReachedGoal, lastSearchExpansions, lastSearchWalkabilityChecks);
+    }
+
+    public LocalGoalSearchResult findPathWithLocalGoalInfo(float startX, float startY, float targetX, float targetY,
+                                                           float entityRadius) {
+        List<Vector2D> path = findPath(startX, startY, targetX, targetY, entityRadius);
+        return new LocalGoalSearchResult(path, lastSearchReachedGoal, lastSearchExpansions, lastSearchWalkabilityChecks);
     }
 
     public List<Vector2D> findPath(float startX, float startY, float targetX, float targetY,
                                    float entityRadius, int maxExpansions) {
         lastSearchReachedGoal = false;
+        activeSearchWalkabilityChecks = 0;
 
         float clearanceProbeRadius = Math.min(entityRadius + 2.0f, entityRadius * 1.15f);
 
         // Fast path: direct clear line of sight (with subtle clearance margin against razor-edge water corners)
         if (hasLineOfSight(startX, startY, targetX, targetY, clearanceProbeRadius)) {
             lastSearchReachedGoal = true;
+            lastSearchWalkabilityChecks = 0;
+            lastSearchExpansions = 0;
+            totalSearches++;
             List<Vector2D> direct = new ArrayList<>(1);
             direct.add(new Vector2D(targetX, targetY));
             return direct;
@@ -377,6 +487,16 @@ public class AStarPathfinder {
             windowOriginY = oy;
         }
 
+        // Advance per-query epoch before Fallback Layer 1 so walkability checks are strictly per-query
+        currentRunId++;
+        if (currentRunId == 0) { // Handle 32-bit overflow: reset both path state and walkability cache epochs
+            for (CellState cell : cellStates) {
+                cell.runId = 0;
+                cell.walkRunId = 0;
+            }
+            currentRunId = 1;
+        }
+
         int startX_t = bounded
                 ? Math.max(windowOriginX, Math.min(windowOriginX + windowW - 1, rawStartTx))
                 : rawStartTx;
@@ -398,7 +518,7 @@ public class AStarPathfinder {
         boolean targetAdjusted = false;
 
         // Fallback Layer 1: Target tile walkability window (5x5 kernel)
-        if (!isCellWalkable(targetTx, targetTy, entityRadius)) {
+        if (!isCellWalkableCached(targetTx, targetTy, entityRadius, windowOriginX, windowOriginY, windowW, windowH)) {
             float bestDistSq = Float.MAX_VALUE;
             int bestTx = targetTx;
             int bestTy = targetTy;
@@ -407,8 +527,7 @@ public class AStarPathfinder {
                 for (int dx = -2; dx <= 2; dx++) {
                     int nx = targetTx + dx;
                     int ny = targetTy + dy;
-                    if (isInWindow(nx, ny, windowOriginX, windowOriginY, windowW, windowH)
-                            && isCellWalkable(nx, ny, entityRadius)) {
+                    if (isCellWalkableCached(nx, ny, entityRadius, windowOriginX, windowOriginY, windowW, windowH)) {
                         float dSq = (float) (dx * dx + dy * dy);
                         if (dSq < bestDistSq) {
                             bestDistSq = dSq;
@@ -428,20 +547,15 @@ public class AStarPathfinder {
         // If start tile equals resolved target tile
         if (startX_t == targetTx && startY_t == targetTy) {
             lastSearchReachedGoal = !targetClampedToWindow;
+            lastSearchWalkabilityChecks = activeSearchWalkabilityChecks;
+            lastSearchExpansions = 0;
+            totalWalkabilityChecks += activeSearchWalkabilityChecks;
+            totalSearches++;
             List<Vector2D> direct = new ArrayList<>(1);
             direct.add((targetAdjusted || targetClampedToWindow)
                     ? worldGrid.tileToWorld(targetTx, targetTy)
                     : new Vector2D(targetX, targetY));
             return direct;
-        }
-
-        // Increment runId for zero-allocation buffer reuse
-        currentRunId++;
-        if (currentRunId == 0) { // Handle 32-bit overflow
-            for (CellState cell : cellStates) {
-                cell.runId = 0;
-            }
-            currentRunId = 1;
         }
 
         PriorityQueue<PathNode> openSet = new PriorityQueue<>();
@@ -453,11 +567,12 @@ public class AStarPathfinder {
         cellStates[startIdx].hasParent = false;
         cellStates[startIdx].runId = currentRunId;
 
-        openSet.add(new PathNode(startX_t, startY_t, 0.0f, octileHeuristic(startX_t, startY_t, targetTx, targetTy)));
+        float startH = octileHeuristic(startX_t, startY_t, targetTx, targetTy);
+        openSet.add(new PathNode(startX_t, startY_t, 0.0f, startH * heuristicWeight));
 
         int bestX = startX_t;
         int bestY = startY_t;
-        float bestH = octileHeuristic(startX_t, startY_t, targetTx, targetTy);
+        float bestH = startH;
         boolean reachedGoal = false;
         int expansions = 0;
 
@@ -506,13 +621,13 @@ public class AStarPathfinder {
                     int orthY2 = cur.y + DY[i];
                     if (cornerRule == CornerCuttingRule.STRICT) {
                         // Corner-cutting prevention: both orthogonal neighbors must be walkable
-                        if (!isCellWalkable(orthX1, orthY1, entityRadius)
-                                || !isCellWalkable(orthX2, orthY2, entityRadius)) {
+                        if (!isCellWalkableCached(orthX1, orthY1, entityRadius, windowOriginX, windowOriginY, windowW, windowH)
+                                || !isCellWalkableCached(orthX2, orthY2, entityRadius, windowOriginX, windowOriginY, windowW, windowH)) {
                             continue;
                         }
                     } else if (cornerRule == CornerCuttingRule.LENIENT) {
-                        boolean w1 = isCellWalkable(orthX1, orthY1, entityRadius);
-                        boolean w2 = isCellWalkable(orthX2, orthY2, entityRadius);
+                        boolean w1 = isCellWalkableCached(orthX1, orthY1, entityRadius, windowOriginX, windowOriginY, windowW, windowH);
+                        boolean w2 = isCellWalkableCached(orthX2, orthY2, entityRadius, windowOriginX, windowOriginY, windowW, windowH);
                         if (!w1 && !w2) {
                             continue;
                         }
@@ -524,12 +639,12 @@ public class AStarPathfinder {
                 }
 
                 // Target cell must be walkable for entity size
-                if (!isCellWalkable(nx, ny, entityRadius)) {
+                if (!isCellWalkableCached(nx, ny, entityRadius, windowOriginX, windowOriginY, windowW, windowH)) {
                     continue;
                 }
 
                 float baseCost = isDiagonal ? costDiagonal : costOrthogonal;
-                float stepCost = baseCost + computeWaterAdjacencyPenalty(nx, ny);
+                float stepCost = baseCost + computeWaterAdjacencyPenaltyCached(nx, ny, windowOriginX, windowOriginY, windowW, windowH);
                 float newG = cur.g + stepCost;
 
                 int nIdx = toWindowIndex(nx, ny, windowOriginX, windowOriginY, windowW);
@@ -541,12 +656,16 @@ public class AStarPathfinder {
                     cellStates[nIdx].runId = currentRunId;
 
                     float h = octileHeuristic(nx, ny, targetTx, targetTy);
-                    openSet.add(new PathNode(nx, ny, newG, newG + h));
+                    openSet.add(new PathNode(nx, ny, newG, newG + h * heuristicWeight));
                 }
             }
         }
 
         lastSearchReachedGoal = reachedGoal && !targetClampedToWindow;
+        lastSearchWalkabilityChecks = activeSearchWalkabilityChecks;
+        lastSearchExpansions = expansions;
+        totalWalkabilityChecks += activeSearchWalkabilityChecks;
+        totalSearches++;
 
         // Reconstruct raw tile path backwards from bestX, bestY
         List<Vector2D> rawPath = new ArrayList<>();
@@ -610,7 +729,46 @@ public class AStarPathfinder {
         return smoothed;
     }
 
-    private float computeWaterAdjacencyPenalty(int tx, int ty) {
+    private boolean isCellWalkableCached(int tx, int ty, float entityRadius,
+                                         int windowOriginX, int windowOriginY, int windowW, int windowH) {
+        if (!isInWindow(tx, ty, windowOriginX, windowOriginY, windowW, windowH)) {
+            return false;
+        }
+        int idx = toWindowIndex(tx, ty, windowOriginX, windowOriginY, windowW);
+        CellState state = cellStates[idx];
+        if (state.walkRunId == currentRunId) {
+            return state.walkable;
+        }
+        boolean walkable = isCellWalkable(tx, ty, entityRadius);
+        state.walkRunId = currentRunId;
+        state.walkable = walkable;
+        state.waterPenalty = -1.0f;
+        activeSearchWalkabilityChecks++;
+        return walkable;
+    }
+
+    private float computeWaterAdjacencyPenaltyCached(int tx, int ty,
+                                                     int windowOriginX, int windowOriginY, int windowW, int windowH) {
+        if (!isInWindow(tx, ty, windowOriginX, windowOriginY, windowW, windowH)) {
+            return computeWaterAdjacencyPenalty(tx, ty);
+        }
+        int idx = toWindowIndex(tx, ty, windowOriginX, windowOriginY, windowW);
+        CellState state = cellStates[idx];
+        if (state.walkRunId == currentRunId && state.waterPenalty >= 0.0f) {
+            return state.waterPenalty;
+        }
+        float penalty = computeWaterAdjacencyPenalty(tx, ty);
+        if (state.walkRunId == currentRunId) {
+            state.waterPenalty = penalty;
+        }
+        return penalty;
+    }
+
+    float computeWaterAdjacencyPenalty(int tx, int ty) {
+        TileType tile = worldGrid.getTile(tx, ty);
+        if (tile != null && tile.isBridge()) {
+            return 0.0f;
+        }
         float penalty = 0.0f;
         for (int i = 0; i < 8; i++) {
             if (worldGrid.isWaterTile(tx + DX[i], ty + DY[i])) {

@@ -51,8 +51,8 @@ Animated pixel-art sprite previews and biome transition contact sheets are archi
 ## Setup and Execution
 
 ### Prerequisites
-- **Java 21 JDK** (e.g., Eclipse Temurin 21). If multiple JDKs are installed on your machine, ensure `JAVA_HOME` points to JDK 21 or let Gradle's toolchain auto-detection locate your JDK 21 installation.
-- An **OpenGL-capable desktop session** is required for launching the graphical window (`./gradlew run` / JAR). All **automated tests** and **`--headless` verification** execute cleanly without a display or GPU.
+- **Java 21 JDK** (e.g., Eclipse Temurin 21). If multiple JDKs are installed on your machine, ensure `JAVA_HOME` points to JDK 21 (required both for Gradle/compilation and when running `java -jar build/libs/SpellStorm-1.0.0-all.jar` directly).
+- An **OpenGL-capable desktop session** is required for launching the graphical window (`./gradlew run` / Fat JAR). All **automated tests** and **`--headless` verification** execute cleanly without a display or GPU (verified on Linux X11/XWayland).
 
 ### Clone, Build, Test & Run
 
@@ -64,11 +64,16 @@ cd SpellStorm
 # 2. Run the full automated JUnit 5 test suite (headless)
 ./gradlew test --console=plain
 
-# 3. Build the project and package the standalone executable Fat JAR
+# 3. Clean build: run all tests and package the standalone executable Fat JAR
+#    (produces build/libs/SpellStorm-1.0.0-all.jar)
 ./gradlew build
+# Or for a fresh clean build with full console output:
+./gradlew clean build --console=plain
 
 # 4. Run headless asset verification (validates all 48 canonical runtime assets & exits 0)
 ./gradlew run --args="--headless"
+# Or run the packaged Fat JAR from the repository root (requires Java 21):
+java -jar build/libs/SpellStorm-1.0.0-all.jar --headless
 
 # 5. Launch the game via Gradle (default: infinite chunk-streamed world)
 ./gradlew run
@@ -78,7 +83,9 @@ java -jar build/libs/SpellStorm-1.0.0-all.jar --mode infinite --seed 20261115
 java -jar build/libs/SpellStorm-1.0.0-all.jar --mode tilemap --seed 42 --width 1920 --height 1080
 
 # 7. Optional: persist local world edits/removed props to a JSON file (Infinite mode only;
-#    stores sparse world deltas — modified tiles and removed procedural obstacles — NOT full player HP/XP/inventory/enemy state)
+#    stores sparse world deltas — modified tiles and removed procedural obstacles — NOT full
+#    player HP/XP/inventory/enemy state. Preserves Gen 1 saves at Gen 1 while fresh InfiniteWorld
+#    runs generate Gen 2 worlds with 5-tile 160px vertical bridges)
 java -jar build/libs/SpellStorm-1.0.0-all.jar --mode infinite --seed 20261115 --world-save /path/to/world-delta.json
 ```
 
@@ -202,11 +209,11 @@ All flags are parsed by `EngineConfig.fromArgs(String[])` and consumed by `Deskt
 - **Core Java 21 + LibGDX Port (Milestones M1–M8)**: Full parity port of simulation math, A* octile navigation, collision resolution, combat & status effects, enemy spawner scaling, Ancient Golem Overlord boss, EXP & 7-rank perk progression, and temporary power-ups.
 - **Phase 2 Polish & Desktop App Shell**: Real Title/Pause/Settings/Codex/Tutorial/GameOver state machine, resize-safe `FitViewport` unprojection, rebalanced wave curve, and Fat JAR distribution packaging.
 - **2D Graphics & Animation Pipeline (Milestones M2–M5 & Map Art Pass MA.1–MA.3)**: Unified Arcane Storm pixel-art palette, animated hero/monster/boss/VFX/HUD sheets, 5-biome runtime terrain/prop/transition atlases (`Plains`, `Forest`, `Taiga`, `Tundra`, `Desert`) with coherent 3×3 motifs, 12-frame transitions, Y-depth canopy sorting, and live verification captures.
-- **Infinite Procedural World, Local World-Delta Persistence (F.1/F.2) & Spawner Safety (`feature/infinite-world`)**: Chunk-streamed infinite world with floating-origin rebasing, ancient ruins landmarks, versioned atomic local world-delta save/load (`--world-save`), camera-aware off-screen placement, fail-closed spawn fallbacks, and unified `InfiniteWorld` leash/Boss relocation.
+- **Infinite Procedural World, World-Delta Persistence (F.1/F.2), Spawner Safety & Cross-River Navigation (`feature/infinite-world`)**: Chunk-streamed infinite world with floating-origin rebasing, ancient ruins landmarks, versioned atomic local world-delta save/load (`--world-save`, preserving legacy `Gen 1` worlds while generating `Gen 2` `160px` vertical bridges on new worlds), camera-aware off-screen placement, fail-closed spawn fallbacks, unified `InfiniteWorld` leash/Boss relocation, and non-loading effective-world `BridgeGuidance` with bounded pursuit exemptions.
 
 ### Known Playable Limitations & Planned Next Scope
 - **Local Save Scope**: `--world-save` persists sparse world deltas (tile edits and removed procedural obstacles) only; full player run-state save (HP, XP, perks, active enemies) is not implemented.
-- **River Reachability & Boss/Bridge Clearance (Planned Next)**: Enemies spawning across wide rivers in `InfiniteWorld` do not yet perform global reachability validation, and vertical bridges (`BRIDGE_V`, `96px`) remain narrower than `BossEnemy` diameter (`100px`).
+- **Cross-River Leash Corridor Bound**: Fresh Gen 2 worlds widen `BRIDGE_V` to 160 px (5 tiles). Enemies use approach, crossing, and exit waypoints to pursue the player. The chase distance and duration limits still apply on long detours.
 - **Deferred Tuning & Diagnostics**: Custom Boss `BalanceConfig` parity, biome-weighted spawns, driver-level GPU VRAM accounting, and long unattended soak telemetry remain tracked as separate follow-up work.
 
 ---

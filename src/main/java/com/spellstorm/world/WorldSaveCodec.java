@@ -136,10 +136,11 @@ public final class WorldSaveCodec {
             return WorldSaveResult.failure(WorldSaveResult.Status.UNSUPPORTED_WORLD_MODE, null,
                     "Unsupported worldMode=" + worldMode);
         }
-        if (generationVersion != TerrainGenerator.GENERATION_VERSION) {
+        if (!TerrainGenerator.isSupportedGenerationVersion(generationVersion)) {
             return WorldSaveResult.failure(WorldSaveResult.Status.GENERATION_VERSION_MISMATCH, null,
-                    "generationVersion mismatch: save=" + generationVersion
-                            + " engine=" + TerrainGenerator.GENERATION_VERSION);
+                    "Unsupported generationVersion=" + generationVersion
+                            + " (supported: " + TerrainGenerator.SUPPORTED_MIN_GENERATION_VERSION
+                            + ".." + TerrainGenerator.SUPPORTED_MAX_GENERATION_VERSION + ")");
         }
         if (templateVersion != AncientRuinsLandmarkPlanner.TEMPLATE_VERSION) {
             return WorldSaveResult.failure(WorldSaveResult.Status.TEMPLATE_VERSION_MISMATCH, null,
@@ -525,10 +526,11 @@ public final class WorldSaveCodec {
             return WorldSaveResult.failure(WorldSaveResult.Status.INVALID_SCHEMA, null,
                     "Missing or non-integer world.generationVersion");
         }
-        if (genVer != TerrainGenerator.GENERATION_VERSION) {
+        if (!TerrainGenerator.isSupportedGenerationVersion(genVer)) {
             return WorldSaveResult.failure(WorldSaveResult.Status.GENERATION_VERSION_MISMATCH, null,
-                    "world.generationVersion mismatch: save=" + genVer
-                            + " engine=" + TerrainGenerator.GENERATION_VERSION);
+                    "Unsupported world.generationVersion=" + genVer
+                            + " (supported: " + TerrainGenerator.SUPPORTED_MIN_GENERATION_VERSION
+                            + ".." + TerrainGenerator.SUPPORTED_MAX_GENERATION_VERSION + ")");
         }
 
         Integer tplVer = parseStrictInt(worldObj.fields.get("templateVersion"));
