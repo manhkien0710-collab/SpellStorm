@@ -1,0 +1,74 @@
+{
+  "format": "spellstorm-world-delta",
+  "formatVersion": 1,
+  "world": {
+    "mode": "INFINITE_WORLD",
+    "seed": "42",
+    "generationVersion": 1,
+    "templateVersion": 1,
+    "deltaSchemaVersion": 2
+  },
+  "chunks": [
+    {
+      "cx": -4,
+      "cy": -4,
+      "deltaSchemaVersion": 2,
+      "tiles": [
+        {"lx": 31, "ly": 11, "tile": "DIRT"}
+      ],
+      "removedObstacleIds": [],
+      "hasPickupSnapshot": false,
+      "hasEntitySnapshot": false
+    },
+    {
+      "cx": -1,
+      "cy": -1,
+      "deltaSchemaVersion": 2,
+      "tiles": [
+        {"lx": 27, "ly": 27, "tile": "STONE"}
+      ],
+      "removedObstacleIds": [],
+      "hasPickupSnapshot": false,
+      "hasEntitySnapshot": false
+    },
+    {
+      "cx": 0,
+      "cy": -1,
+      "deltaSchemaVersion": 2,
+      "tiles": [],
+      "removedObstacleIds": [
+        "0x75463071FD7AA274"
+      ],
+      "hasPickupSnapshot": false,
+      "hasEntitySnapshot": false
+    },
+    {
+      "cx": 1,
+      "cy": -1,
+      "deltaSchemaVersion": 2,
+      "tiles": [],
+      "removedObstacleIds": [],
+      "hasPickupSnapshot": true,
+      "persistentPickups": [
+        {"localX": 128.5, "localY": 256.25, "pickupType": "EXP_ORB", "value": 25}
+      ],
+      "hasEntitySnapshot": true,
+      "persistentEntities": [
+        {"entityId": "golden_npc_01", "localX": 320.0, "localY": 512.0, "health": 150.0, "stateData": ""}
+      ]
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "deltaSchemaVersion": 2,
+      "tiles": [
+        {"lx": 1, "ly": 0, "tile": "GRASS"}
+      ],
+      "removedObstacleIds": [
+        "0xE13AE8F10B9D993A"
+      ],
+      "hasPickupSnapshot": false,
+      "hasEntitySnapshot": false
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+# Gradle build outputs & wrapper caches
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Runtime extracted natives & temporary OS libs
+.lwjgl/
+*.so
+*.dll
+*.dylib
+
+# Java / JVM / IDE artifacts
+*.class
+out/
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+hs_err_pid*.log
+replay_pid*.log
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Local secrets & machine-specific overrides
+.env
+.env.*
+*.pem
+*.key
+gradle-local.properties
+
+# Ephemeral agent worklogs, local backups, dev docs/sources & OS files
+.agents/
+AGENTS.md
+PROJECT.md
+TEST_INFRA.md
+TEST_READY.md
+assets/sources/
+docs/backups/
+docs/*.pdf
+docs/previews/
+docs/handoffs/
+docs/reviews/
+docs/ART_STYLE_GUIDE.md
+docs/BENCHMARK_RESULTS.md
+docs/FEATURE_PARITY_CHECKLIST.md
+docs/MIGRATION_MAPPING.md
+docs/MODEL_DELEGATION_REPORT.md
+docs/VERIFICATION_REPORT.md
+docs/screenshots/exploration_*.png
+tools/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

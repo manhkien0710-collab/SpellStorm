@@ -1,0 +1,6 @@
+# The Unix Gradle launcher requires LF line endings for its shebang.
+/gradlew text eol=lf
+
+# These test fixtures are verified against SHA-256 digests of their original bytes.
+/src/test/resources/v1_golden_inventory.txt -text
+/src/test/resources/v1_golden_world_save_seed42.json -text
